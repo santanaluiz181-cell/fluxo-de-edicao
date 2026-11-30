@@ -1,4 +1,4 @@
-# Protocolo Bridge — FilmCraft (`:9876`) + EffectCraft (`:9877`) + Motlab
+# Protocolo Bridge — FilmCraft (`:9876`) + EffectCraft (`:9877`) + Motlab + Huashu-Motion
 
 ## 1. Portas e Servidores MCP
 
@@ -35,3 +35,12 @@
   - Tracking de objetos em cenas reais ou máscaras rotoscópicas.
   - Iteração visual rápida com o editor humano marcando coordenadas diretamente no viewer (`selection.json`).
 - Comando de checagem de saúde: `node E:\ferramentas\motlab\bin\motlab.js doctor`.
+
+## 5. Coreografia Rítmica com Huashu-Motion (`scripts/beat_sync_bridge.py`)
+
+O script `beat_sync_bridge.py` atua como o **relógio mestre único** conectando todas as camadas sem adivinhação de tempos:
+
+1. **Para o FilmCraft (`:9876`):** entrega `filmcraft_ticks` exatos por batida e `markers.csv` (`Red` nos downbeats para corte seco/`hard_cut`, `Blue` nos upbeats).
+2. **Para o EffectCraft (`:9877`):** entrega parâmetros `spring` pré-calculados por evento (`stiffness: 300, damping: 20` para zoom-in de impacto no downbeat; `stiffness: 180, damping: 18` para micro-escala `1.0 -> 1.08 -> 1.0` no upbeat).
+3. **Para o Motlab (`renderAt(t)`):** fornece timestamps determinísticos `time_sec` e índices `frame` alinhados ao mesmo `fps`.
+4. **Para o Earshot Audio (`A4`):** fornece o campo `sfx_cue` (`"impact"` ou `"pop"`) para sintetizar acentos sonoros no frame exato da batida.
