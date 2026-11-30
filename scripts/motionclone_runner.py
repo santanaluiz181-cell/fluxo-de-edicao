@@ -95,10 +95,14 @@ def check_environment(
     if requires_sparsectrl:
         required_dirs.append("models/SparseCtrl")
 
+    weight_exts = {".safetensors", ".ckpt", ".bin", ".pt", ".pth"}
     missing_checkpoints: list[str] = []
     for rel in required_dirs:
         p = motionclone_dir / rel
-        has_weights = p.is_dir() and any(p.iterdir())
+        has_weights = p.is_dir() and any(
+            item.is_file() and item.stat().st_size > 0 and item.suffix.lower() in weight_exts
+            for item in p.rglob("*")
+        )
         if not has_weights:
             missing_checkpoints.append(rel)
 
