@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# Node / Motlab
+node_modules/
+.npm/
+
+# Caches, backups e temporários locais
+.cache_env/
+tmp/
+temp/
+*.tmp
+*.bak
+*.log
+
+# Projetos e mídia pesada (mantém apenas estrutura e código)
+renders/
+exports/
+downloads/
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.ogg
+*.mp3
+*.png
+*.jpg
+*.fcproj~
+*.ecproj~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
