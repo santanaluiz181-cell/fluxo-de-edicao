@@ -310,20 +310,200 @@ class TestMotionCloneRunner(unittest.TestCase):
                     motionclone_runner.execute_job(rep)
 
 
+class TestFalaAndMontarPipeline(unittest.TestCase):
+    def test_tratar_fala_and_montar_end_to_end(self) -> None:
+        tratar_script = REPO_ROOT / "skills" / "tratar-fala" / "scripts" / "tratar.py"
+        montar_script = REPO_ROOT / "skills" / "editar-video" / "scripts" / "montar.py"
+        sys.path.insert(0, str(tratar_script.parent))
+        sys.path.insert(0, str(montar_script.parent))
+        import montar as montar_mod  # noqa: E402
+        import tratar as tratar_mod  # noqa: E402
+
+        sr = 48000
+        dur = 3.6
+        t = np.arange(int(sr * dur)) / sr
+        samples = np.zeros(len(t), dtype=np.float32)
+        for s0, s1 in ((0.3, 1.0), (2.3, 3.0)):
+            mask = (t >= s0) & (t < s1)
+            samples[mask] = 0.5 * np.sin(2 * np.pi * 220 * t[mask])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp)
+            bruto = proj / "bruto.wav"
+            wavfile.write(str(bruto), sr, (samples * 32767).astype(np.int16))
+
+            words = [
+                {"txt": "Olá", "ini": 0.32, "fim": 0.65},
+                {"txt": "mundo.", "ini": 0.68, "fim": 0.98},
+                {"txt": "Teste", "ini": 2.32, "fim": 2.65},
+                {"txt": "final.", "ini": 2.68, "fim": 2.98},
+            ]
+            trans_path = proj / "transcricao.json"
+            trans_path.write_text(json.dumps(words, ensure_ascii=False), encoding="utf-8")
+
+            fala_dir = proj / "fala"
+            proc_tratar = subprocess.run(
+                [
+                    sys.executable,
+                    str(tratar_script),
+                    str(bruto),
+                    "--saida",
+                    str(fala_dir),
+                    "--vel",
+                    "1.15",
+                    "--transcricao",
+                    str(trans_path),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_tratar.returncode, 0, proc_tratar.stderr)
+            self.assertTrue((fala_dir / "fala-tratada.wav").is_file())
+            self.assertTrue((fala_dir / "relatorio.md").is_file())
+            palavras_data = json.loads((fala_dir / "palavras.json").read_text(encoding="utf-8"))
+            self.assertLess(palavras_data["duracao"], 3.0)
+            self.assertEqual(len(palavras_data["palavras"]), 4)
+
+            enc = montar_mod.encoder("auto")
+            self.assertEqual(enc[1], "h264_amf")
+            self.assertEqual(tratar_mod.detect_video_encoder("cpu")[1], "libx264")
+
+            edicao_dir = proj / "edicao"
+            edicao_dir.mkdir(parents=True, exist_ok=True)
+            montagem = {
+                "largura": 320,
+                "altura": 320,
+                "fps": 15,
+                "base": None,
+                "fundo": "#151515",
+                "legenda": {
+                    "fonte": "Arial",
+                    "tamanho": 22,
+                    "cor": "#FFFFFF",
+                    "destaque": "#F5BD42",
+                    "corContorno": "#151515",
+                    "contorno": 2,
+                    "posicao": "baixo",
+                    "margem": 24,
+                    "palavrasPorVez": 2,
+                },
+                "camadas": [],
+            }
+            (edicao_dir / "montagem.json").write_text(json.dumps(montagem), encoding="utf-8")
+
+            proc_montar = subprocess.run(
+                [sys.executable, str(montar_script), str(proj)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_montar.returncode, 0, proc_montar.stderr)
+            out_mp4 = edicao_dir / "final" / "video-v01.mp4"
+            self.assertTrue(out_mp4.is_file())
+            self.assertGreater(out_mp4.stat().st_size, 1000)
+
+            probe = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(out_mp4)],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            codecs = {s["codec_type"] for s in json.loads(probe.stdout)["streams"]}
+            self.assertEqual(codecs, {"video", "audio"})
+
+    def test_negative_tratar_and_montar_reject_invalid_inputs(self) -> None:
+        tratar_script = REPO_ROOT / "skills" / "tratar-fala" / "scripts" / "tratar.py"
+        montar_script = REPO_ROOT / "skills" / "editar-video" / "scripts" / "montar.py"
+        sys.path.insert(0, str(montar_script.parent))
+        import montar as montar_mod  # noqa: E402
+
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp)
+            bruto = proj / "bruto.wav"
+            wavfile.write(str(bruto), 48000, np.zeros(48000, dtype=np.int16))
+            fala_dir = proj / "fala"
+            fala_dir.mkdir()
+
+            bad_vel = subprocess.run(
+                [sys.executable, str(tratar_script), str(bruto), "--saida", str(proj / "fala2"), "--vel", "2.0"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(bad_vel.returncode, 0)
+
+            occupied = subprocess.run(
+                [sys.executable, str(tratar_script), str(bruto), "--saida", str(fala_dir)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(occupied.returncode, 0)
+
+            bad_order = proj / "bad_words.json"
+            bad_order.write_text(
+                json.dumps([{"txt": "B", "ini": 0.5, "fim": 0.8}, {"txt": "A", "ini": 0.1, "fim": 0.4}]),
+                encoding="utf-8",
+            )
+            bad_ts = subprocess.run(
+                [
+                    sys.executable,
+                    str(tratar_script),
+                    str(bruto),
+                    "--saida",
+                    str(proj / "fala3"),
+                    "--transcricao",
+                    str(bad_order),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(bad_ts.returncode, 0)
+
+            with self.assertRaises(ValueError):
+                montar_mod.cor("#GGGGGG")
+            with self.assertRaises(ValueError):
+                montar_mod.montar(proj, {"largura": 321, "altura": 320, "fps": 15}, "cpu")
+
+            wavfile.write(str(fala_dir / "fala-tratada.wav"), 48000, np.zeros(48000, dtype=np.int16))
+            (fala_dir / "palavras.json").write_text(
+                json.dumps({"duracao": 9.9, "palavras": []}),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                montar_mod.montar(proj, {"largura": 320, "altura": 320, "fps": 15}, "cpu")
+
+
 class TestRepoAssetsAndLocalEnvironment(unittest.TestCase):
     def test_skills_exist_in_repo_and_global_antigravity_dir(self) -> None:
         global_skills = Path.home() / ".gemini" / "config" / "skills"
-        for skill_name in ("fluxo-de-edicao", "motionclone"):
+        for skill_name in ("fluxo-de-edicao", "motionclone", "roteiro", "tratar-fala", "editar-video"):
             repo_skill = REPO_ROOT / "skills" / skill_name / "SKILL.md"
             glob_skill = global_skills / skill_name / "SKILL.md"
             self.assertTrue(repo_skill.is_file(), f"Falta {repo_skill}")
             self.assertTrue(glob_skill.is_file(), f"Falta {glob_skill}")
-            content = repo_skill.read_text(encoding="utf-8")
-            self.assertEqual(content, glob_skill.read_text(encoding="utf-8"))
-            self.assertIn("huashu-motion", content)
+            self.assertEqual(repo_skill.read_text(encoding="utf-8"), glob_skill.read_text(encoding="utf-8"))
+
+        for rel_script in (
+            "tratar-fala/scripts/tratar.py",
+            "editar-video/scripts/montar.py",
+            "editar-video/scripts/animar.mjs",
+        ):
+            repo_sc = REPO_ROOT / "skills" / rel_script
+            glob_sc = global_skills / rel_script
+            self.assertTrue(repo_sc.is_file(), f"Falta {repo_sc}")
+            self.assertTrue(glob_sc.is_file(), f"Falta {glob_sc}")
+            self.assertEqual(repo_sc.read_text(encoding="utf-8"), glob_sc.read_text(encoding="utf-8"))
+
+        fluxo_content = (REPO_ROOT / "skills" / "fluxo-de-edicao" / "SKILL.md").read_text(encoding="utf-8")
+        for ref in ("huashu-motion", "/roteiro", "/tratar-fala", "/editar-video"):
+            self.assertIn(ref, fluxo_content)
 
         mc_content = (REPO_ROOT / "skills" / "motionclone" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("LPengYang/MotionClone", mc_content)
+        self.assertIn("huashu-motion", mc_content)
 
         for extra_skill in ("motlab", "motlab-assets", "motlab-styles", "huashu-motion"):
             self.assertTrue((global_skills / extra_skill / "SKILL.md").is_file(), f"Falta {extra_skill}")
