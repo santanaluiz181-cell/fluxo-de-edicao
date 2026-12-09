@@ -1,10 +1,12 @@
 ﻿param(
-    [ValidateSet("All", "FilmCraft", "EffectCraft")]
+    [ValidateSet("All", "FilmCraft", "EffectCraft", "Blender")]
     [string]$App = "All",
     [int]$FilmCraftPort = 9876,
     [int]$EffectCraftPort = 9877,
     [string]$FilmCraftToken = "",
     [string]$ProjectPath = "",
+    [string]$BlenderPath = "",
+    [switch]$IncludeBlender,
     [switch]$DryRun
 )
 
@@ -24,6 +26,26 @@ function New-HexToken64 {
         $rng.Dispose()
     }
     return ([System.BitConverter]::ToString($bytes)).Replace("-", "").ToLowerInvariant()
+}
+
+function Resolve-BlenderExe {
+    param([string]$ExplicitPath)
+    if (-not [string]::IsNullOrWhiteSpace($ExplicitPath)) {
+        if (Test-Path $ExplicitPath) { return (Resolve-Path $ExplicitPath).Path }
+        throw "Executavel Blender nao encontrado em: $ExplicitPath"
+    }
+    $cmd = Get-Command blender -ErrorAction SilentlyContinue
+    if ($cmd -and $cmd.Source -and (Test-Path $cmd.Source)) {
+        return $cmd.Source
+    }
+    $baseDir = "C:\Program Files\Blender Foundation"
+    if (Test-Path $baseDir) {
+        $found = Get-ChildItem -Path $baseDir -Filter "blender.exe" -Recurse -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+        if ($found) { return $found.FullName }
+    }
+    throw "Blender nao encontrado no sistema. Informe -BlenderPath ou instale o Blender 4.2+."
 }
 
 if ($FilmCraftPort -lt 1 -or $FilmCraftPort -gt 65535 -or $EffectCraftPort -lt 1 -or $EffectCraftPort -gt 65535) {
@@ -84,4 +106,17 @@ if ($App -in @("All", "EffectCraft")) {
     }
 }
 
-$Plan | ConvertTo-Json -Depth 3
+if ($App -eq "Blender" -or ($App -eq "All" -and $IncludeBlender)) {
+    $ResolvedBlender = Resolve-BlenderExe -ExplicitPath $BlenderPath
+    $Plan += [pscustomobject]@{
+        App = "Blender"
+        Exe = $ResolvedBlender
+        Args = ""
+        Port = 0
+    }
+    if (-not $DryRun) {
+        Start-Process -FilePath $ResolvedBlender
+    }
+}
+
+ConvertTo-Json -InputObject @($Plan) -Depth 3

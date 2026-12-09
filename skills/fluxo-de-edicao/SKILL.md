@@ -24,6 +24,7 @@ Antes de gerar legendas, animações ou timeline:
 | **Corte NLE, multicam, cor e mix 4-mãos** | `FilmCraft` (`:9876`) | Projeto `.fcproj` + Master | Corte fino humano (`V1`), B-roll (`V2`), alfa (`V3`), `A1`–`A4` |
 | **Motion AE-class, 3D/efeitos, keyframes** | `EffectCraft` (`:9877`) | `ProRes 4444` (canal Alfa) -> `V3` | Intro, lower-thirds complexos, câmeras/efeitos, `.ecproj` |
 | **Canvas `renderAt(t)`, tracking, matte** | `Motlab` (`E:\ferramentas\motlab`) | Vídeo Alfa / stills -> `V3` | Tracking em vídeo real, beat-sync fino, viewer clicável |
+| **Cenas 3D ao vivo (26 tools + Undo)** | `rust-blender-mcp` (`blender` + Blender 4.2+/5.x) | `.blend` / frames Alfa -> `V2`/`V3` | Montar e iterar cenas 3D em 4 mãos antes do render final (`/blender-desmontando`) |
 | **Title cards HTML/SVG, mapas, listas** | `HyperFrames` | Frames / `.mp4` Alfa -> `V3` | Infográficos editoriais e tipografia web precisa |
 | **Relógio rítmico e detecção de batidas** | `/huashu-motion` (`scripts/beat_sync_bridge.py`) | `huashu_beat_map.json` + `markers.csv` | Cortes no beat, springs de downbeat/upbeat e cues SFX |
 | **Clonagem de movimento (vídeo + UI)** | [`/motionclone`](../motionclone/SKILL.md) | `V1`/`V2` (CUDA) ou `V3` (local RX 6600) | Replicar câmera/objeto (`LPengYang`) ou motion UI (`/reanimate`) |

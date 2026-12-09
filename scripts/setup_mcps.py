@@ -33,6 +33,12 @@ def validate_port(port: int, label: str) -> int:
     return port
 
 
+def resolve_blender_binary(tools_root: Path) -> Path:
+    """Resolve o binário portátil do rust-blender-mcp dentro de tools_root."""
+    exe_name = "rust-blender-mcp.exe" if sys.platform.startswith("win") else "rust-blender-mcp"
+    return tools_root / "rust-blender-mcp" / exe_name
+
+
 def validate_binaries(tools_root: Path, require_binaries: bool = True) -> tuple[Path, Path]:
     """Verifica a existência dos executáveis CLI do FilmCraft e EffectCraft."""
     filmcraft_cli = tools_root / "filmcraft" / "filmcraft-cli.exe"
@@ -53,8 +59,10 @@ def build_mcp_entries(
     temp_dir: str = DEFAULT_TEMP_DIR,
     filmcraft_project: str = "E:/minidoc_ibf_20anos/06_timeline_filmcraft/ibf_20anos.fcproj",
     require_binaries: bool = True,
+    include_blender: bool = True,
+    require_blender: bool = False,
 ) -> dict[str, dict[str, Any]]:
-    """Constrói os blocos MCP de bridge e headless para FilmCraft e EffectCraft."""
+    """Constrói os blocos MCP de bridge, headless e Blender (rust-blender-mcp)."""
     validate_port(filmcraft_port, "filmcraft-bridge")
     validate_port(effectcraft_port, "effectcraft-bridge")
     if filmcraft_port == effectcraft_port:
@@ -65,20 +73,21 @@ def build_mcp_entries(
     ec_data = normalize_posix(tools_root / "effectcraft" / "data")
     temp_posix = normalize_posix(temp_dir)
 
-    fc_env = {
+    temp_env = {
         "TEMP": temp_posix,
         "TMP": temp_posix,
         "TMPDIR": temp_posix,
+    }
+    fc_env = {
+        **temp_env,
         "FILMCRAFT_DATA_DIR": fc_data,
     }
     ec_env = {
-        "TEMP": temp_posix,
-        "TMP": temp_posix,
-        "TMPDIR": temp_posix,
+        **temp_env,
         "EFFECTCRAFT_DATA_DIR": ec_data,
     }
 
-    return {
+    entries: dict[str, dict[str, Any]] = {
         "filmcraft-bridge": {
             "command": normalize_posix(filmcraft_cli),
             "args": ["mcp", "--bridge", f"127.0.0.1:{filmcraft_port}"],
@@ -100,6 +109,19 @@ def build_mcp_entries(
             "env": dict(ec_env),
         },
     }
+
+    if include_blender:
+        blender_bin = resolve_blender_binary(tools_root)
+        if require_blender and not blender_bin.is_file():
+            raise FileNotFoundError(f"Binário rust-blender-mcp ausente: {blender_bin}")
+        if (not require_binaries) or blender_bin.is_file() or require_blender:
+            entries["blender"] = {
+                "command": normalize_posix(blender_bin),
+                "args": [],
+                "env": dict(temp_env),
+            }
+
+    return entries
 
 
 def load_mcp_config(config_path: Path) -> dict[str, Any]:
@@ -213,6 +235,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Pula verificação de executáveis no disco (útil para CI/testes).",
     )
+    parser.add_argument(
+        "--no-blender",
+        action="store_true",
+        help="Não inclui entrada MCP 'blender' (rust-blender-mcp).",
+    )
+    parser.add_argument(
+        "--require-blender",
+        action="store_true",
+        help="Exige binário rust-blender-mcp presente no disco ao registrar.",
+    )
     return parser.parse_args(argv)
 
 
@@ -224,6 +256,8 @@ def main(argv: list[str] | None = None) -> int:
         filmcraft_port=args.filmcraft_port,
         effectcraft_port=args.effectcraft_port,
         require_binaries=not args.skip_binary_check,
+        include_blender=not args.no_blender,
+        require_blender=args.require_blender,
     )
     results = apply_to_configs(
         config_paths=config_paths,

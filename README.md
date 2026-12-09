@@ -14,6 +14,7 @@ Arquitetura de produção audiovisual e motion graphics para coedição em 4 mã
 | **MotionClone Trilha A (Vídeo IA)** | `LPengYang/MotionClone` (`scripts/motionclone_runner.py`) | Clonagem generativa de câmera/objeto (`T2V`/`I2V`/`Sketch`) | `.jsonl` local (RX 6600) para CUDA/Colab -> `V1`/`V2` |
 | **MotionClone Trilha B (UI / Gráfico)** | `/reanimate` + `/watch-video` + `/human-craft-frontend` | Decupa vídeo/web e re-estiliza para motores locais (100% RX 6600) | `EffectCraft` / `Motlab` / `HyperFrames` -> `V3` |
 | **Motion Compositor** | `EffectCraft` (`v0.26.0` Rust) | Composições AE-class, 3D/efeitos, keyframes, export `ProRes 4444` alpha | MCP Bridge `127.0.0.1:9877` / `.ecproj` |
+| **3D Studio Live (4-Mãos)** | `EL4CTEO/rust-blender-mcp` + Blender `4.2+`/`5.3` | 26 tools tipadas, undo transacional e visão viewport | MCP `blender` (`E:\ferramentas\rust-blender-mcp`) |
 | **Motion Canvas / Tracking** | `Motlab` (`staryone/motlab`) | `renderAt(t)` em `<canvas>`, beat-sync, object tracking, matte e viewer clicável | Sequência / Vídeo Alfa -> Track `V3` |
 | **HTML Motion / Documental** | `HyperFrames` | Title cards, mapas, lower-thirds data-driven em HTML/CSS/SVG | Render frame-a-frame determinístico |
 | **NLE Timeline 4-Mãos** | `FilmCraft` (Rust NLE) | Corte bruto, B-roll (`V1`/`V2`), inserts Alfa (`V3`), áudio (`A1`–`A4`), cores | MCP Bridge `127.0.0.1:9876` / `.fcproj` |
@@ -44,9 +45,10 @@ Arquitetura de produção audiovisual e motion graphics para coedição em 4 mã
 - [`skills/motionclone/`](skills/motionclone/SKILL.md): skill `/motionclone` em trilha dupla (`LPengYang/MotionClone` + `/reanimate` + `/huashu-motion`).
 - [`scripts/beat_sync_bridge.py`](scripts/beat_sync_bridge.py): relógio rítmico Huashu-Motion gerando `huashu_beat_map.json` e `markers.csv`.
 - [`scripts/motionclone_runner.py`](scripts/motionclone_runner.py): preparador/validador de jobs `.jsonl` para `E:\ferramentas\MotionClone`.
-- [`scripts/setup_mcps.py`](scripts/setup_mcps.py): registra `filmcraft-bridge`, `filmcraft-headless`, `effectcraft-bridge` e `effectcraft-headless` no `mcp_config.json`.
+- [`scripts/setup_mcps.py`](scripts/setup_mcps.py): registra `filmcraft-bridge`, `filmcraft-headless`, `effectcraft-bridge`, `effectcraft-headless` e `blender` (`rust-blender-mcp`) no `mcp_config.json`.
+- [`scripts/install_blender_mcp.py`](scripts/install_blender_mcp.py): instala em qualquer PC o binário portátil `rust-blender-mcp` e o addon do Blender em `E:\ferramentas`.
 - [`scripts/scaffold_project.py`](scripts/scaffold_project.py): cria workspace padronizado (`00_estilo_e_rulebooks` .. `08_master_final`) com `DESIGN_SPEC.md` e `project_manifest.json`.
-- [`scripts/launch_studio.ps1`](scripts/launch_studio.ps1): inicia FilmCraft (`--control 9876` + `FILMCRAFT_CONTROL_TOKEN`) e EffectCraft (`--control 9877`).
+- [`scripts/launch_studio.ps1`](scripts/launch_studio.ps1): inicia FilmCraft (`--control 9876` + `FILMCRAFT_CONTROL_TOKEN`), EffectCraft (`--control 9877`) e opcionalmente Blender (`-App Blender` ou `-IncludeBlender`).
 - [`tests/test_fluxo_de_edicao.py`](tests/test_fluxo_de_edicao.py): suíte `unittest` com testes end-to-end e negativos/mutação.
 
 ## Quickstart
@@ -58,9 +60,10 @@ python E:\fluxo-de-edicao\skills\tratar-fala\scripts\tratar.py "brutos\tomada.mo
 # 2. Montar vídeo rápido com legendas karaokê e camadas HTML alfa
 python E:\fluxo-de-edicao\skills\editar-video\scripts\montar.py "."
 
-# 3. Registrar MCPs do FilmCraft e EffectCraft e abrir Studio 4-Mãos
+# 3. Instalar Blender MCP (se novo PC), registrar MCPs e abrir Studio 4-Mãos
+python E:\fluxo-de-edicao\scripts\install_blender_mcp.py --tools-root E:\ferramentas
 python E:\fluxo-de-edicao\scripts\setup_mcps.py --apply
-powershell -ExecutionPolicy Bypass -File E:\fluxo-de-edicao\scripts\launch_studio.ps1 -App All
+powershell -ExecutionPolicy Bypass -File E:\fluxo-de-edicao\scripts\launch_studio.ps1 -App All -IncludeBlender
 
 # 4. Gerar mapa rítmico Huashu-Motion + marcadores do FilmCraft
 python E:\fluxo-de-edicao\scripts\beat_sync_bridge.py --wav "07_audio_mix\trilha.wav" --fps 30 --out "02_decupagem_asr\huashu_beat_map.json" --markers-csv "06_timeline_filmcraft\markers.csv"

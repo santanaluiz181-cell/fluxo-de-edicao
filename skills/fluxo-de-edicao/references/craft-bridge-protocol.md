@@ -8,6 +8,7 @@
 | `filmcraft-headless` | Batch / CLI | `.fcproj` em disco | Inspeção e geração em lote sem GUI |
 | `effectcraft-bridge` | Ao vivo (4 mãos) | `9877` (`127.0.0.1:9877`) | Keyframes, compositing e preview ao vivo no EffectCraft |
 | `effectcraft-headless` | Batch / CLI | `--autosave --empty` ou `.ecproj` | Construção automatizada e render headless |
+| `blender` (`rust-blender-mcp`) | Ao vivo (4 mãos) | stdio -> extensão Blender (`4.2+`/`5.3`) | Modelagem, materiais, câmera, visão viewport e rollback transacional 3D |
 
 ## 2. Segurança e Variáveis de Ambiente
 

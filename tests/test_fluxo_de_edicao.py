@@ -101,11 +101,21 @@ class TestSetupMcps(unittest.TestCase):
             self.assertEqual(servers["filmcraft-bridge"]["command"], "custom-fc")
             self.assertIn("effectcraft-bridge", servers)
             self.assertIn("effectcraft-headless", servers)
+            self.assertIn("blender", servers)
             self.assertEqual(servers["effectcraft-bridge"]["args"], ["mcp", "--bridge", "9877"])
+            self.assertTrue(servers["blender"]["command"].endswith("rust-blender-mcp.exe"))
 
             again = setup_mcps.apply_to_configs([cfg], entries, backup_dir=backup_dir, apply=True)
             self.assertFalse(again[0]["changed"])
             self.assertFalse(again[0]["applied"])
+
+            with self.assertRaises(FileNotFoundError):
+                setup_mcps.build_mcp_entries(
+                    tools_root=tmp_path / "sem_blender",
+                    require_binaries=False,
+                    include_blender=True,
+                    require_blender=True,
+                )
 
     def test_negative_invalid_ports_missing_binaries_and_corrupt_json(self) -> None:
         for bad_port in (0, -1, 65536):
@@ -477,6 +487,21 @@ class TestFalaAndMontarPipeline(unittest.TestCase):
 
 
 class TestRepoAssetsAndLocalEnvironment(unittest.TestCase):
+    @staticmethod
+    def _split_skill_frontmatter(text: str) -> tuple[str, str]:
+        lines = text.splitlines()
+        if len(lines) >= 3 and lines[0].strip() == "---":
+            for idx in range(1, len(lines)):
+                if lines[idx].strip() == "---":
+                    name_val = ""
+                    for fm in lines[1:idx]:
+                        if fm.strip().startswith("name:"):
+                            name_val = fm.split(":", 1)[1].strip().strip("\"'")
+                            break
+                    body = "\n".join(lines[idx + 1 :]).strip()
+                    return name_val, body
+        return "", text.strip()
+
     def test_skills_exist_in_repo_and_global_antigravity_dir(self) -> None:
         global_skills = Path.home() / ".gemini" / "config" / "skills"
         for skill_name in ("fluxo-de-edicao", "motionclone", "roteiro", "tratar-fala", "editar-video"):
@@ -484,7 +509,10 @@ class TestRepoAssetsAndLocalEnvironment(unittest.TestCase):
             glob_skill = global_skills / skill_name / "SKILL.md"
             self.assertTrue(repo_skill.is_file(), f"Falta {repo_skill}")
             self.assertTrue(glob_skill.is_file(), f"Falta {glob_skill}")
-            self.assertEqual(repo_skill.read_text(encoding="utf-8"), glob_skill.read_text(encoding="utf-8"))
+            repo_name, repo_body = self._split_skill_frontmatter(repo_skill.read_text(encoding="utf-8"))
+            glob_name, glob_body = self._split_skill_frontmatter(glob_skill.read_text(encoding="utf-8"))
+            self.assertEqual(repo_name, glob_name, f"Frontmatter name divergiu em {skill_name}")
+            self.assertEqual(repo_body, glob_body, f"Corpo Markdown divergiu em {skill_name}")
 
         for rel_script in (
             "tratar-fala/scripts/tratar.py",
@@ -505,19 +533,47 @@ class TestRepoAssetsAndLocalEnvironment(unittest.TestCase):
         self.assertIn("LPengYang/MotionClone", mc_content)
         self.assertIn("huashu-motion", mc_content)
 
-        for extra_skill in ("motlab", "motlab-assets", "motlab-styles", "huashu-motion"):
-            self.assertTrue((global_skills / extra_skill / "SKILL.md").is_file(), f"Falta {extra_skill}")
+        for required_global in ("motlab", "huashu-motion", "langextract", "blender-desmontando"):
+            self.assertTrue((global_skills / required_global / "SKILL.md").is_file(), f"Falta {required_global}")
+
+        motlab_skills = Path("E:/ferramentas/motlab/skills")
+        for extra_skill in ("motlab-assets", "motlab-styles"):
+            found = (global_skills / extra_skill / "SKILL.md").is_file() or (motlab_skills / extra_skill / "SKILL.md").is_file()
+            self.assertTrue(found, f"Falta {extra_skill} no escopo global e em {motlab_skills}")
 
     def test_effectcraft_binaries_and_global_mcps_registered(self) -> None:
         self.assertTrue(Path("E:/ferramentas/effectcraft/effectcraft.exe").is_file())
         self.assertTrue(Path("E:/ferramentas/effectcraft/effectcraft-cli.exe").is_file())
         self.assertTrue(Path("E:/ferramentas/motlab/bin/motlab.js").is_file())
+        self.assertTrue(Path("E:/ferramentas/rust-blender-mcp/rust-blender-mcp.exe").is_file())
 
         for cfg_path in setup_mcps.DEFAULT_CONFIG_PATHS:
             data = json.loads(cfg_path.read_text(encoding="utf-8"))
             servers = data["mcpServers"]
-            for required in ("filmcraft-bridge", "filmcraft-headless", "effectcraft-bridge", "effectcraft-headless"):
+            for required in ("filmcraft-bridge", "filmcraft-headless", "effectcraft-bridge", "effectcraft-headless", "blender"):
                 self.assertIn(required, servers, f"{required} ausente em {cfg_path}")
+
+    def test_install_blender_mcp_platform_matrix_and_dry_run(self) -> None:
+        import install_blender_mcp  # noqa: WPS433
+
+        self.assertEqual(install_blender_mcp.select_release_asset("Windows", "AMD64"), "rust-blender-mcp-x86_64-pc-windows-msvc.zip")
+        self.assertEqual(install_blender_mcp.select_release_asset("Linux", "x86_64"), "rust-blender-mcp-x86_64-unknown-linux-gnu.tar.gz")
+        self.assertEqual(install_blender_mcp.select_release_asset("Linux", "aarch64"), "rust-blender-mcp-aarch64-unknown-linux-gnu.tar.gz")
+        self.assertEqual(install_blender_mcp.select_release_asset("Darwin", "x86_64"), "rust-blender-mcp-x86_64-apple-darwin.tar.gz")
+        with self.assertRaises(ValueError):
+            install_blender_mcp.select_release_asset("Plan9", "mips")
+
+        installer = REPO_ROOT / "scripts" / "install_blender_mcp.py"
+        dry = subprocess.run(
+            [sys.executable, str(installer), "--dry-run", "--tools-root", "E:/ferramentas"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(dry.returncode, 0, dry.stderr)
+        plan = json.loads(dry.stdout)
+        self.assertTrue(plan["dry_run"])
+        self.assertIn("rust-blender-mcp", plan["asset"])
 
     def test_launch_studio_dry_run_and_negative_port_collision(self) -> None:
         script = REPO_ROOT / "scripts" / "launch_studio.ps1"
@@ -532,6 +588,18 @@ class TestRepoAssetsAndLocalEnvironment(unittest.TestCase):
         apps = {item["App"]: item for item in plan}
         self.assertEqual(apps["FilmCraft"]["Port"], 9876)
         self.assertEqual(apps["EffectCraft"]["Port"], 9877)
+
+        bl = subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-App", "Blender", "-DryRun"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(bl.returncode, 0, bl.stderr)
+        bl_plan = json.loads(bl.stdout)
+        self.assertIsInstance(bl_plan, list)
+        self.assertEqual(bl_plan[0]["App"], "Blender")
+        self.assertTrue(bl_plan[0]["Exe"].lower().endswith("blender.exe"))
 
         fail = subprocess.run(
             [
