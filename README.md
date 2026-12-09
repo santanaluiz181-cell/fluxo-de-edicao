@@ -10,6 +10,7 @@ Arquitetura de produção audiovisual e motion graphics para coedição em 4 mã
 | **Cirurgia de Fala** | [`/tratar-fala`](skills/tratar-fala/SKILL.md) (`tratar.py`) | Corta pausas protegendo sibilantes (`>3 kHz`), aplica WSOLA + Vulkan ASR | `fala-tratada.{wav,mp4}` + `palavras.json` |
 | **Montagem Talking-Head** | [`/editar-video`](skills/editar-video/SKILL.md) (`montar.py` + `animar.mjs`) | Legendas ASS karaokê (`destaque`), camadas `.mov` alfa (`window.quadro(t)`) em `h264_amf` | `edicao/final/video-v01.mp4` |
 | **Direção Estética** | `/human-craft-frontend` | Gates 1–3 (`DESIGN_SPEC.md`, referências reais, mapa de layout) | Bloqueio anti-slop antes de gerar assets |
+| **Raio-X de Referência** | [`scripts/style_xray.py`](scripts/style_xray.py) (`d3d11va`) | Mede `cuts/min`, paleta hex (`main`/`accents`), contact sheets e beats | `cuts.json`, `colors.json`, `style-card.md` |
 | **Relógio Rítmico** | `/huashu-motion` (`scripts/beat_sync_bridge.py`) | Analisa WAV/BPM e gera batidas com `filmcraft_ticks`, springs e SFX cues | `huashu_beat_map.json` + `markers.csv` |
 | **MotionClone Trilha A (Vídeo IA)** | `LPengYang/MotionClone` (`scripts/motionclone_runner.py`) | Clonagem generativa de câmera/objeto (`T2V`/`I2V`/`Sketch`) | `.jsonl` local (RX 6600) para CUDA/Colab -> `V1`/`V2` |
 | **MotionClone Trilha B (UI / Gráfico)** | `/reanimate` + `/watch-video` + `/human-craft-frontend` | Decupa vídeo/web e re-estiliza para motores locais (100% RX 6600) | `EffectCraft` / `Motlab` / `HyperFrames` -> `V3` |
@@ -48,6 +49,7 @@ Arquitetura de produção audiovisual e motion graphics para coedição em 4 mã
 - [`scripts/setup_mcps.py`](scripts/setup_mcps.py): registra `filmcraft-bridge`, `filmcraft-headless`, `effectcraft-bridge`, `effectcraft-headless` e `blender` (`rust-blender-mcp`) no `mcp_config.json`.
 - [`scripts/install_blender_mcp.py`](scripts/install_blender_mcp.py): instala em qualquer PC o binário portátil `rust-blender-mcp` e o addon do Blender em `E:\ferramentas`.
 - [`scripts/scaffold_project.py`](scripts/scaffold_project.py): cria workspace padronizado (`00_estilo_e_rulebooks` .. `08_master_final`) com `DESIGN_SPEC.md` e `project_manifest.json`.
+- [`scripts/style_xray.py`](scripts/style_xray.py): extrator quantitativo de estilo de referência (`cuts.json`, `colors.json`, `sheets/*.jpg`, `frames/*.png`, `style-card.md` e `huashu_beat_map.json`).
 - [`scripts/launch_studio.ps1`](scripts/launch_studio.ps1): inicia FilmCraft (`--control 9876` + `FILMCRAFT_CONTROL_TOKEN`), EffectCraft (`--control 9877`) e opcionalmente Blender (`-App Blender` ou `-IncludeBlender`).
 - [`tests/test_fluxo_de_edicao.py`](tests/test_fluxo_de_edicao.py): suíte `unittest` com testes end-to-end e negativos/mutação.
 
@@ -68,6 +70,9 @@ powershell -ExecutionPolicy Bypass -File E:\fluxo-de-edicao\scripts\launch_studi
 # 4. Gerar mapa rítmico Huashu-Motion + marcadores do FilmCraft
 python E:\fluxo-de-edicao\scripts\beat_sync_bridge.py --wav "07_audio_mix\trilha.wav" --fps 30 --out "02_decupagem_asr\huashu_beat_map.json" --markers-csv "06_timeline_filmcraft\markers.csv"
 
+# 4B. Raio-X quantitativo de vídeo de referência (cortes, paleta hex, contact sheets e style-card)
+python E:\fluxo-de-edicao\scripts\style_xray.py "01_ingest_bruto\ref.mp4" --out-dir "00_estilo_e_rulebooks\xray" --with-beats --inject-spec "00_estilo_e_rulebooks\DESIGN_SPEC.md"
+
 # 5. Validar toda a suíte de testes
 python -m unittest discover -s E:\fluxo-de-edicao\tests -v
 ```
@@ -77,4 +82,5 @@ python -m unittest discover -s E:\fluxo-de-edicao\tests -v
 ## Créditos & Skills Complementares
 
 - **Três skills originais de roteiro, fala e edição falada:** Felipe Martins ([*As três skills pra editar seus vídeos com o Claude*](https://ofelipemart.substack.com/p/as-tres-skills-pra-editar-seus-videos)), adaptadas neste repositório para GPU Vulkan / `h264_amf` e integração com Antigravity.
+- **Extração quantitativa de cortes, paleta e esquema Style Card (`style_xray.py`):** adaptado sob licença MIT de Jason Cooperson ([`jasonc00person/claude-copy-style`](https://github.com/jasonc00person/claude-copy-style)).
 - `huashu-motion`, `motlab`, `motlab-assets`, `motlab-styles`, `human-craft-frontend`, `reanimate`, `watch-video`, `LPengYang/MotionClone`.

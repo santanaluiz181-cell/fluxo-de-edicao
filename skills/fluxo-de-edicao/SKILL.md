@@ -27,6 +27,7 @@ Antes de gerar legendas, animações ou timeline:
 | **Cenas 3D ao vivo (26 tools + Undo)** | `rust-blender-mcp` (`blender` + Blender 4.2+/5.x) | `.blend` / frames Alfa -> `V2`/`V3` | Montar e iterar cenas 3D em 4 mãos antes do render final (`/blender-desmontando`) |
 | **Title cards HTML/SVG, mapas, listas** | `HyperFrames` | Frames / `.mp4` Alfa -> `V3` | Infográficos editoriais e tipografia web precisa |
 | **Relógio rítmico e detecção de batidas** | `/huashu-motion` (`scripts/beat_sync_bridge.py`) | `huashu_beat_map.json` + `markers.csv` | Cortes no beat, springs de downbeat/upbeat e cues SFX |
+| **Raio-X quantitativo de referência** | `scripts/style_xray.py` (`--with-beats --inject-spec`) | `cuts.json`, `colors.json`, `sheets/*.jpg`, `style-card.md` | Medir cortes/min, paleta hex real e contact sheets multi-fps antes do `DESIGN_SPEC` |
 | **Clonagem de movimento (vídeo + UI)** | [`/motionclone`](../motionclone/SKILL.md) | `V1`/`V2` (CUDA) ou `V3` (local RX 6600) | Replicar câmera/objeto (`LPengYang`) ou motion UI (`/reanimate`) |
 
 ## Pipeline Integrado em 6 Etapas
@@ -34,6 +35,7 @@ Antes de gerar legendas, animações ou timeline:
 ### Etapa 0 — Ideia, Roteiro (`/roteiro`) & `DESIGN_SPEC`
 - Se ainda não gravou, estruture a fala em [`/roteiro`](../roteiro/SKILL.md) e salve `roteiro.md`.
 - Crie a árvore padrão com `python E:\fluxo-de-edicao\scripts\scaffold_project.py <slug> --root E:\` e preencha `00_estilo_e_rulebooks/DESIGN_SPEC.md`.
+- **Etapa 0B (Raio-X de Referência):** quando houver vídeo de referência, execute `python E:\fluxo-de-edicao\scripts\style_xray.py "<video_ou_url>" --out-dir 00_estilo_e_rulebooks/xray --with-beats --inject-spec 00_estilo_e_rulebooks/DESIGN_SPEC.md` para extrair `cuts.json`, `colors.json`, contact sheets e *Style Card*, aplicando re-skin autoral obrigatório (nunca copiar marca, logo ou roteiro da referência).
 
 ### Etapa 1 — Cirurgia de Fala (`/tratar-fala`) & Relógio Rítmico (`/huashu-motion`)
 - Trate o take bruto em `01_ingest_bruto/` com `tratar.py` (GPU Vulkan ASR + WSOLA `1.15x` sem alterar o timbre) gerando `fala-tratada.wav`, `fala-tratada.mp4` (`h264_amf`) e `palavras.json`.

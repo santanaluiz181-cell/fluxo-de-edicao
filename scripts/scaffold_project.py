@@ -43,6 +43,16 @@ DESIGN_SPEC_TEMPLATE = """# DESIGN_SPEC — {project_name}
 - Referência 1:
 - Referência 2:
 
+## Gate 2B — Raio-X de Referência (Style Card & Anti-Slop)
+- **Cortes / Ritmo (`cuts.json`):** (cortes/min, duração média/mín/máx de plano)
+- **Paleta Real (`colors.json`):** (cores dominantes + acentos saturados)
+- **Unidade Proporcional:** `--u: calc(H / 1080)` (1u = 1px em 1080p)
+- **Signature Moves (máx. 3):**
+  1.
+  2.
+  3.
+- **O Que Este Projeto NUNCA Faz:** (regras negativas anti-slop)
+
 ## Gate 3 — Mapa de Layout & Tracks
 - `V1`: Corte principal / A-roll
 - `V2`: B-roll / Fotos / Documentos

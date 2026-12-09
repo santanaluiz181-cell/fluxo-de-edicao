@@ -526,7 +526,7 @@ class TestRepoAssetsAndLocalEnvironment(unittest.TestCase):
             self.assertEqual(repo_sc.read_text(encoding="utf-8"), glob_sc.read_text(encoding="utf-8"))
 
         fluxo_content = (REPO_ROOT / "skills" / "fluxo-de-edicao" / "SKILL.md").read_text(encoding="utf-8")
-        for ref in ("huashu-motion", "/roteiro", "/tratar-fala", "/editar-video"):
+        for ref in ("huashu-motion", "/roteiro", "/tratar-fala", "/editar-video", "style_xray.py"):
             self.assertIn(ref, fluxo_content)
 
         mc_content = (REPO_ROOT / "skills" / "motionclone" / "SKILL.md").read_text(encoding="utf-8")
@@ -622,6 +622,157 @@ class TestRepoAssetsAndLocalEnvironment(unittest.TestCase):
             check=False,
         )
         self.assertNotEqual(fail.returncode, 0)
+
+
+class TestStyleXray(unittest.TestCase):
+    def test_classify_shape_timecode_cuts_and_palette_mutation(self) -> None:
+        import style_xray  # noqa: WPS433
+
+        self.assertEqual(style_xray.classify_shape(1920, 1080), "landscape")
+        self.assertEqual(style_xray.classify_shape(1080, 1920), "vertical")
+        self.assertEqual(style_xray.classify_shape(1080, 1080), "square")
+        with self.assertRaises(ValueError):
+            style_xray.classify_shape(0, 1080)
+
+        self.assertAlmostEqual(style_xray.parse_timecode("1:05.5"), 65.5)
+        self.assertAlmostEqual(style_xray.parse_timecode("01:02:03"), 3723.0)
+        with self.assertRaises(ValueError):
+            style_xray.parse_timecode("-1")
+
+        stderr_sample = (
+            "[Parsed_showinfo_1] n:0 pts:12 pts_time:0.800000\n"
+            "[Parsed_showinfo_1] n:1 pts:36 pts_time:2.400000\n"
+        )
+        cuts = style_xray.parse_scene_cuts(stderr_sample, duration=4.0, threshold=0.3)
+        self.assertEqual(cuts["count"], 2)
+        self.assertEqual(cuts["changes"], [0.8, 2.4])
+        self.assertEqual(cuts["shots"], [0.8, 1.6, 1.6])
+        self.assertEqual(cuts["per_minute"], 30.0)
+        with self.assertRaises(ValueError):
+            style_xray.parse_scene_cuts(stderr_sample, duration=0.0, threshold=0.3)
+        with self.assertRaises(ValueError):
+            style_xray.parse_scene_cuts(stderr_sample, duration=4.0, threshold=1.5)
+
+        # Paleta sintética: 80% base escura (#101216), 18% neutro claro (#ECEAE4), 2% acento saturado (#F5D018 -> threshold accent ou main, testar 0.5% accent < 1%)
+        dark = bytes([16, 18, 22]) * 800
+        light = bytes([236, 234, 228]) * 195
+        accent = bytes([245, 208, 24]) * 5  # 0.5%: < 1% (não entra em main), >= 0.2% & saturado (entra em accents)
+        pal = style_xray.extract_palette_from_rgb(dark + light + accent)
+        self.assertGreaterEqual(len(pal["main"]), 2)
+        self.assertEqual(len(pal["accents"]), 1)
+        self.assertTrue(pal["accents"][0]["saturated"])
+
+        # Mutação negativa: troca acento saturado por cinza neutro -> não aparece em accents
+        neutral_gray = bytes([128, 128, 128]) * 5
+        pal_mutated = style_xray.extract_palette_from_rgb(dark + light + neutral_gray)
+        self.assertEqual(pal_mutated["accents"], [])
+
+        # Negativos de buffer inválido
+        with self.assertRaises(ValueError):
+            style_xray.extract_palette_from_rgb(b"")
+        with self.assertRaises(ValueError):
+            style_xray.extract_palette_from_rgb(b"\x10\x20")
+
+    def test_style_xray_end_to_end_and_idempotency(self) -> None:
+        script = REPO_ROOT / "scripts" / "style_xray.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ref_mp4 = root / "ref.mp4"
+            out_dir = root / "xray_out"
+            spec_md = root / "DESIGN_SPEC.md"
+            spec_md.write_text("# DESIGN_SPEC — Demo\n\n## Gate 1\n- Teste\n", encoding="utf-8")
+
+            gen = subprocess.run(
+                [
+                    "ffmpeg",
+                    "-v",
+                    "error",
+                    "-y",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=c=#101216:s=320x180:d=1.2:r=15",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=c=#EAE6DF:s=320x180:d=1.2:r=15",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "aevalsrc=0.02*sin(2*PI*220*t)+if(lt(mod(t\\,0.5)\\,0.06)\\,0.75*sin(2*PI*440*t)\\,0):d=2.4:s=48000",
+                    "-filter_complex",
+                    "[0:v][1:v]concat=n=2:v=1:a=0[v]",
+                    "-map",
+                    "[v]",
+                    "-map",
+                    "2:a",
+                    "-c:v",
+                    "libx264",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-c:a",
+                    "aac",
+                    "-shortest",
+                    str(ref_mp4),
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+            self.assertEqual(gen.returncode, 0, gen.stderr)
+
+            common_args = [
+                sys.executable,
+                str(script),
+                str(ref_mp4),
+                "--out-dir",
+                str(out_dir),
+                "--frames",
+                "0.4,1.8",
+                "--with-beats",
+                "--gpu",
+                "cpu",
+                "--inject-spec",
+                str(spec_md),
+            ]
+            run1 = subprocess.run(common_args, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+            self.assertEqual(run1.returncode, 0, run1.stderr)
+            summary = json.loads(run1.stdout)
+            self.assertGreaterEqual(summary["cuts_count"], 1)
+            self.assertGreaterEqual(summary["main_colors"], 2)
+
+            cuts_json = json.loads((out_dir / "cuts.json").read_text(encoding="utf-8"))
+            self.assertGreaterEqual(cuts_json["count"], 1)
+            colors_json = json.loads((out_dir / "colors.json").read_text(encoding="utf-8"))
+            self.assertGreaterEqual(len(colors_json["main"]), 2)
+            self.assertTrue(list((out_dir / "sheets").glob("*.jpg")))
+            self.assertTrue(list((out_dir / "sheets").glob("*.json")))
+            self.assertEqual(len(list((out_dir / "frames").glob("*.png"))), 2)
+            self.assertTrue((out_dir / "huashu_beat_map.json").is_file())
+
+            card = (out_dir / "style-card.md").read_text(encoding="utf-8")
+            self.assertIn("O Que Este Editor NUNCA Faz", card)
+            self.assertIn("--u: calc(", card)
+
+            # Idempotência na segunda injeção no DESIGN_SPEC.md
+            run2 = subprocess.run(common_args, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+            self.assertEqual(run2.returncode, 0, run2.stderr)
+            spec_text = spec_md.read_text(encoding="utf-8")
+            self.assertEqual(spec_text.count("<!-- STYLE_XRAY_START -->"), 1)
+            self.assertEqual(spec_text.count("<!-- STYLE_XRAY_END -->"), 1)
+
+            # Negativo CLI: arquivo inexistente
+            bad = subprocess.run(
+                [sys.executable, str(script), str(root / "missing.mp4"), "--out-dir", str(out_dir)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+            self.assertNotEqual(bad.returncode, 0)
 
 
 if __name__ == "__main__":
