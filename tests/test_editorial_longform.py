@@ -20,6 +20,7 @@ sys.path.insert(0, str(REPO_ROOT / "skills" / "editar-video" / "scripts"))
 
 import cutout_qa  # noqa: E402
 import montar  # noqa: E402
+import psd_to_collage  # noqa: E402
 import scaffold_project  # noqa: E402
 
 
@@ -357,6 +358,104 @@ class TestMontarEndToEndFFmpeg(unittest.TestCase):
             tpl = REPO_ROOT / "skills/editar-video/templates/editorial-16x9.html"
             self.assertTrue(tpl.is_file())
             self.assertIn("window.quadro", tpl.read_text(encoding="utf-8"))
+
+    def test_mixed_typography_caption_tags_and_injection_guard(self) -> None:
+        palavras = [
+            {"txt": "Colagem", "ini": 0.1, "fim": 0.4},
+            {"txt": "Digital", "ini": 0.41, "fim": 0.9},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            ass_path = Path(tmp) / "mista.ass"
+            montar.legendas(
+                ass_path,
+                palavras,
+                {
+                    "fonte": "Arial",
+                    "fonteDestaque": "Georgia",
+                    "destaque": "#2F8F5B",
+                    "destaqueItalico": True,
+                },
+                1920,
+                1080,
+                2.0,
+            )
+            txt = ass_path.read_text(encoding="utf-8-sig")
+            self.assertIn(r"\fnGeorgia\i1}Digital{\r}", txt)
+            with self.assertRaises(ValueError):
+                montar.legendas(
+                    ass_path,
+                    palavras,
+                    {"fonte": "Arial", "fonteDestaque": "Bad{Font}", "destaque": "#2F8F5B"},
+                    1920,
+                    1080,
+                    2.0,
+                )
+
+
+class TestPsdToCollage(unittest.TestCase):
+    def test_png_folder_manifest_depth_occlusion_and_html(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "camadas"
+            out = root / "out_25d"
+            src.mkdir()
+
+            # 00 background (full frame opaque)
+            bg = Image.new("RGBA", (640, 360), (242, 239, 233, 255))
+            bg.save(src / "00_bg_papel.png")
+
+            # 01 subject face (middle box)
+            face = Image.new("RGBA", (640, 360), (0, 0, 0, 0))
+            ImageDraw.Draw(face).rectangle([200, 80, 360, 260], fill=(80, 80, 85, 255))
+            face.save(src / "01_rosto_bela.png")
+
+            # 02 foreground leaf overlapping > 15% of subject face
+            leaf = Image.new("RGBA", (640, 360), (0, 0, 0, 0))
+            ImageDraw.Draw(leaf).rectangle([240, 120, 420, 300], fill=(47, 143, 91, 255))
+            leaf.save(src / "02_fg_folha.png")
+
+            manifest = psd_to_collage.build_collage_package(src, out, duration=3.5, occlusion_threshold=0.15)
+            self.assertEqual(manifest["layer_count"], 3)
+            self.assertEqual(manifest["canvas"], {"width": 640, "height": 360})
+
+            roles = [l["role"] for l in manifest["layers"]]
+            depths = [l["depth"] for l in manifest["layers"]]
+            self.assertEqual(roles, ["background", "subject", "foreground"])
+            self.assertLess(depths[0], depths[1])
+            self.assertLess(depths[1], depths[2])
+
+            self.assertEqual(len(manifest["occlusion_warnings"]), 1)
+            warn = manifest["occlusion_warnings"][0]
+            self.assertEqual(warn["subject"], "01_rosto_bela")
+            self.assertEqual(warn["occluded_by"], "02_fg_folha")
+            self.assertGreater(warn["overlap_ratio"], 0.15)
+
+            html_path = out / "collage_scene.html"
+            self.assertTrue(html_path.is_file())
+            html_text = html_path.read_text(encoding="utf-8")
+            self.assertIn("window.quadro", html_text)
+            self.assertIn("rampPeak", html_text)
+            self.assertTrue((out / "layers/01_01_rosto_bela.png").is_file())
+
+    def test_negative_missing_source_and_psd_dependency_guard(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaises(FileNotFoundError):
+                psd_to_collage.build_collage_package(root / "nao_existe", root / "out")
+
+            empty_dir = root / "vazia"
+            empty_dir.mkdir()
+            with self.assertRaises(ValueError):
+                psd_to_collage.build_collage_package(empty_dir, root / "out2")
+
+            fake_psd = root / "arte.psd"
+            fake_psd.write_bytes(b"8BPS")
+            try:
+                import psd_tools  # noqa: F401
+            except ImportError:
+                with self.assertRaises(RuntimeError) as ctx:
+                    psd_to_collage.build_collage_package(fake_psd, root / "out3")
+                self.assertIn("psd-tools", str(ctx.exception))
 
 
 if __name__ == "__main__":

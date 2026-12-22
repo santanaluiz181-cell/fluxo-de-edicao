@@ -16,8 +16,10 @@ Requisitos: Python `3.10+`, `ffmpeg` + `ffprobe` com filtro `ass` (`libass`). Pa
   "chunkSegundos": 60,
   "legenda": {
     "fonte": "Arial",
+    "fonteDestaque": "Georgia",
     "cor": "#FFFFFF",
     "destaque": "#2F8F5B",
+    "destaqueItalico": true,
     "corContorno": "#121212",
     "posicao": "baixo",
     "palavrasPorVez": 4,
@@ -52,7 +54,7 @@ Requisitos: Python `3.10+`, `ffmpeg` + `ffprobe` com filtro `ass` (`libass`). Pa
 
 - **Voz em off sem vídeo base:** defina `"base": null` para compor fotos/vídeos sobre `"fundo"`, sempre guiados pelo áudio `fala/fala-tratada.wav`.
 - **Enquadramento:** `"conter"` preserva imagem inteira com letterbox; `"preencher"` recorta preenchido no quadro.
-- **Legendas proporcionais (9:16 e 16:9):** se `"tamanho"`, `"margem"` e `"contorno"` forem omitidos, `montar.py` escala pela **largura** em vertical (`h > w`) e pela **altura** em horizontal (`w >= h`, ~`56 px` em `1920x1080`). Use `"suprimirLegenda": true` por camada (ou `"ocultarComCamadas": true` global) para impedir frase duplicada com *title cards*. `"legenda": false` desliga tudo.
+- **Legendas proporcionais (9:16 e 16:9):** se `"tamanho"`, `"margem"` e `"contorno"` forem omitidos, `montar.py` escala pela **largura** em vertical (`h > w`) e pela **altura** em horizontal (`w >= h`, ~`56 px` em `1920x1080`). `"fonteDestaque"` e `"destaqueItalico": true` aplicam dupla tipografia (ex.: frase sans + palavra-chave em serifa itálica). Use `"suprimirLegenda": true` por camada (ou `"ocultarComCamadas": true` global) para impedir frase duplicada com *title cards*. `"legenda": false` desliga tudo.
 - **Música por tramos & Ducking:** `"ducking": true` (padrão) aplica `sidechaincompress` guiado pela voz em `48 kHz` estéreo. `"tramos"` aceita `modo` (`normal`, `pulso`, `silencio`, `tema`) ou `"ganhoDb"` explícito com crossfade (`fadeSeg`).
 - **SFX anti-repetição:** `montar.py` rejeita automaticamente dois SFX consecutivos com o mesmo `arquivo` ou `tag` (use `"permitirRepetir": true` somente quando intencional).
 - **Vídeos longos (chunks):** vídeos com `> 12` camadas, duração `> 180 s` ou `"chunkSegundos"` definido renderizam em segmentos de vídeo independentes (evitando estouro de RAM/FDs no `filter_complex`), concatenam com `-c:v copy` e muxam **uma única faixa de áudio contínua** sem emendas.

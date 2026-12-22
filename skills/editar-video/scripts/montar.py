@@ -256,9 +256,20 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
             evento(ini, fim, " ".join(textos))
             return
         tinta = cor_ass(destaque).replace("&H00", "&H") + "&"
+        fonte_destaque = cfg.get("fonteDestaque")
+        if fonte_destaque is not None:
+            fonte_destaque = str(fonte_destaque).strip()
+            if not fonte_destaque or any(c in fonte_destaque for c in ",\n\r{}"):
+                raise ValueError("Nome de fonteDestaque inválido.")
+        italico_destaque = bool(cfg.get("destaqueItalico", False))
+        tag_destaque = r"\1c" + tinta
+        if fonte_destaque:
+            tag_destaque += r"\fn" + fonte_destaque
+        if italico_destaque:
+            tag_destaque += r"\i1"
         for i, palavra in enumerate(palavras_do_grupo):
             linha = textos.copy()
-            linha[i] = r"{\1c" + tinta + "}" + linha[i] + r"{\r}"
+            linha[i] = "{" + tag_destaque + "}" + linha[i] + r"{\r}"
             proxima = palavras_do_grupo[i + 1]["ini"] if i + 1 < len(linha) else fim
             evento(palavra["ini"], min(proxima, fim), " ".join(linha))
 
