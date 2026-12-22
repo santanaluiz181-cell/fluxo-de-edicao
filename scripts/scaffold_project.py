@@ -56,11 +56,19 @@ DESIGN_SPEC_TEMPLATE = """# DESIGN_SPEC — {project_name}
 ## Gate 3 — Mapa de Layout & Tracks
 - `V1`: Corte principal / A-roll
 - `V2`: B-roll / Fotos / Documentos
-- `V3`: Overlays Alfa (`ProRes 4444` vindo do EffectCraft / Motlab / HyperFrames)
+- `V3`: Overlays Alfa (`ProRes 4444` vindo do EffectCraft / Motlab / HyperFrames / `editorial-16x9.html`)
 - `A1`: Diálogo / Narração (`-16 LUFS` alvo individual, sidechain master)
 - `A2`: Som ambiente / Vídeo original
-- `A3`: Música / Trilha (`ducking -12 dB` sob fala)
-- `A4`: SFX procedurais (`earshot-audio` / papel / whoosh)
+- `A3`: Música / Trilha (`ducking -12 dB` sob fala, por tramos dramáticos)
+- `A4`: SFX procedurais (`earshot-audio` / papel / whoosh — zero repetição consecutiva)
+
+## Gate 4 — Formato, Macro-Ritmo & Recortes (`16:9` / Long-Form)
+- **Aspecto & Duração:** `16:9` (`1920x1080`, padrão long-form) ou `9:16` (`1080x1920`, curto)
+- **Macro-Ritmo:** Hook (0–45 s, 1,5–2,8 s/ideia) -> Corpo (4–8 s/plano com respiro) -> Abertura de capítulo / Clímax (alta densidade) -> Fecho
+- **Polaridade por Ato:** Claro (`#F2EFE9`: arquivo/prova/explicação) vs. Escuro (`#111214`: pergunta/segredo/nome-chave/revelação)
+- **Recortes & Grounding:** validar cutouts com `cutout_qa.py --require-grounded` (sujeito ancorado na borda inferior, zero halo/buraco)
+- **Anti-duplicação:** ativar `suprimirLegenda: true` ou `ocultarComCamadas: true` sempre que houver tipografia cinética em `V3`
+- **Curva Sonora (tramos):** Problema (`pulso`) -> Segredo (queda grave) -> Pergunta (`silencio`) -> Revelação (`tema` + *riser*) -> Nome-chave (1 impacto único) -> Pedido (retorno)
 """
 
 

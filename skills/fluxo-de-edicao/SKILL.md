@@ -28,12 +28,14 @@ Antes de gerar legendas, animações ou timeline:
 | **Title cards HTML/SVG, mapas, listas** | `HyperFrames` | Frames / `.mp4` Alfa -> `V3` | Infográficos editoriais e tipografia web precisa |
 | **Relógio rítmico e detecção de batidas** | `/huashu-motion` (`scripts/beat_sync_bridge.py`) | `huashu_beat_map.json` + `markers.csv` | Cortes no beat, springs de downbeat/upbeat e cues SFX |
 | **Raio-X quantitativo de referência** | `scripts/style_xray.py` (`--with-beats --inject-spec`) | `cuts.json`, `colors.json`, `sheets/*.jpg`, `style-card.md` | Medir cortes/min, paleta hex real e contact sheets multi-fps antes do `DESIGN_SPEC` |
+| **Direção Editorial `16:9` / Long-Form** | [`editorial-direction-16x9.md`](references/editorial-direction-16x9.md) + `editorial-16x9.html` | Beat-sheet, polaridade claro/escuro e cenas `V3` | Vídeos longos em ondas, assimetria 60/40, *blur-in* e som por tramos |
+| **QA Objetivo de Recortes (Alfa)** | `scripts/cutout_qa.py` (`--require-grounded`) | Relatório JSON (`ok`, `bottom_grounded`, halo, buracos) | Travar cutouts flutuando, com halo claro ou furos antes do render |
 | **Clonagem de movimento (vídeo + UI)** | [`/motionclone`](../motionclone/SKILL.md) | `V1`/`V2` (CUDA) ou `V3` (local RX 6600) | Replicar câmera/objeto (`LPengYang`) ou motion UI (`/reanimate`) |
 
 ## Pipeline Integrado em 6 Etapas
 
 ### Etapa 0 — Ideia, Roteiro (`/roteiro`) & `DESIGN_SPEC`
-- Se ainda não gravou, estruture a fala em [`/roteiro`](../roteiro/SKILL.md) e salve `roteiro.md`.
+- Se ainda não gravou, estruture a fala em [`/roteiro`](../roteiro/SKILL.md) e salve `roteiro.md` (em `16:9` long-form, inclua a tabela visual por frase seguindo [references/editorial-direction-16x9.md](references/editorial-direction-16x9.md)).
 - Crie a árvore padrão com `python E:\fluxo-de-edicao\scripts\scaffold_project.py <slug> --root E:\` e preencha `00_estilo_e_rulebooks/DESIGN_SPEC.md`.
 - **Etapa 0B (Raio-X de Referência):** quando houver vídeo de referência, execute `python E:\fluxo-de-edicao\scripts\style_xray.py "<video_ou_url>" --out-dir 00_estilo_e_rulebooks/xray --with-beats --inject-spec 00_estilo_e_rulebooks/DESIGN_SPEC.md` para extrair `cuts.json`, `colors.json`, contact sheets e *Style Card*, aplicando re-skin autoral obrigatório (nunca copiar marca, logo ou roteiro da referência).
 
@@ -42,11 +44,12 @@ Antes de gerar legendas, animações ou timeline:
 - Se houver trilha musical com batida marcada, gere o mapa rítmico via `beat_sync_bridge.py --wav ... --markers-csv ...`.
 
 ### Etapa 2 — Assets, Animações HTML & Motion (`animar.mjs` / `EffectCraft` / `Motlab` / `MotionClone`)
-- Animações leves baseadas na fala (`window.quadro(t)`): renderize `.mov` transparente via `editar-video/scripts/animar.mjs`.
+- Animações leves baseadas na fala (`window.quadro(t)`): renderize `.mov` transparente via `editar-video/scripts/animar.mjs` (template pronto em `skills/editar-video/templates/editorial-16x9.html`).
+- Antes de injetar recortes, rode `python E:\fluxo-de-edicao\scripts\cutout_qa.py <arquivo> --require-grounded`.
 - Clones complexos ou motion AE-class: invoque [`/motionclone`](../motionclone/SKILL.md), `EffectCraft` (`:9877`) ou `Motlab`, exportando `ProRes 4444` Alfa para `05_assets_alfa/`.
 
 ### Etapa 3 — Fast-Cut (`/editar-video`) OU Timeline 4-Mãos (`FilmCraft`)
-- **Caminho Rápido Talking-Head:** escreva `edicao/montagem.json` e execute `editar-video/scripts/montar.py` -> MP4 versionado com legendas ASS karaokê.
+- **Caminho Rápido / Chunked (`montar.py`):** escreva `edicao/montagem.json` (suporta `16:9` proporcional, `suprimirLegenda`, `musica.ducking` + `tramos`, `sfx` anti-repetição e `chunkSegundos` para vídeos longos), valide com `--validar` e execute `editar-video/scripts/montar.py`.
 - **Caminho Studio Completo (Documentários / Reels Avançados):** injete `fala-tratada.mp4`, B-roll (`V2`) e overlays alfa (`V3`) no **FilmCraft** (`127.0.0.1:9876`) usando `254_016_000_000` ticks/s ([craft-bridge-protocol.md](references/craft-bridge-protocol.md)).
 
 ### Etapa 4 — Coedição em 4 Mãos (IA + Humano ao Vivo)
@@ -55,5 +58,5 @@ Antes de gerar legendas, animações ou timeline:
 3. O editor humano ajusta zoom-ins, ritmo e cortes na GUI aberta — sempre chame `doc_inspect` antes de novo lote MCP.
 
 ### Etapa 5 — Áudio (`-14 LUFS`) & Breakdown QA
-- Normalize o master conforme [references/audio-and-qa-gates.md](references/audio-and-qa-gates.md) (`-14 LUFS`, `-1.5 dBTP`, ducking `sidechaincompress`).
-- Confira enquadramento de legendas, bordas de camadas alfa e duração via `ffprobe` / `render_preview` antes do `DONE`.
+- Normalize o master conforme [references/audio-and-qa-gates.md](references/audio-and-qa-gates.md) (`-14 LUFS`, `-1.5 dBTP`, ducking `sidechaincompress`, tramos dramáticos e anti-repetição de SFX).
+- Confira enquadramento de legendas, bordas/grounding de camadas alfa e duração via `ffprobe` / `cutout_qa.py` / `render_preview` antes do `DONE`.
