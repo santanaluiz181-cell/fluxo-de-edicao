@@ -2,40 +2,67 @@
 
 Requisitos: Python `3.10+`, `ffmpeg` + `ffprobe` com filtro `ass` (`libass`). Para animações HTML transparentes: Node `18+` e `playwright` (usa automaticamente local ou fallback em `E:/ferramentas/motlab/node_modules`).
 
-## Estrutura de `edicao/montagem.json`
+## Estrutura de `edicao/montagem.json` (`16:9` / Long-Form)
 
 ```json
 {
-  "largura": 1080,
-  "altura": 1920,
+  "largura": 1920,
+  "altura": 1080,
   "fps": 30,
   "base": "fala/fala-tratada.mp4",
   "enquadramento": "conter",
-  "fundo": "#151515",
+  "fundo": "#111214",
+  "normalizar": true,
+  "chunkSegundos": 60,
   "legenda": {
     "fonte": "Arial",
-    "tamanho": 64,
+    "fonteDestaque": "Georgia",
     "cor": "#FFFFFF",
-    "destaque": "#F5BD42",
-    "corContorno": "#151515",
-    "contorno": 3,
+    "destaque": "#2F8F5B",
+    "destaqueItalico": true,
+    "corContorno": "#121212",
     "posicao": "baixo",
-    "margem": 230,
-    "palavrasPorVez": 4
+    "palavrasPorVez": 4,
+    "ocultarComCamadas": false
   },
   "camadas": [
-    {"arquivo": "edicao/detalhe.mov", "inicio": 1.25, "fim": 2.75, "largura": 760, "x": 160, "y": 260}
+    {
+      "arquivo": "edicao/detalhe.mov",
+      "inicio": 1.25,
+      "fim": 3.45,
+      "largura": 1920,
+      "x": 0,
+      "y": 0,
+      "suprimirLegenda": true
+    }
   ],
   "musica": {
     "arquivo": "brutos/trilha.wav",
-    "ganhoDb": -20
-  }
+    "ganhoDb": -18,
+    "ducking": true,
+    "tramos": [
+      {"inicio": 8.0, "fim": 10.5, "modo": "silencio", "fadeSeg": 0.15},
+      {"inicio": 10.5, "fim": 18.0, "modo": "tema", "fadeSeg": 0.25}
+    ]
+  },
+  "sfx": [
+    {"arquivo": "sfx/papel.wav", "tempo": 1.25, "ganhoDb": -6, "tag": "papel"},
+    {"arquivo": "sfx/impacto_grave.wav", "tempo": 10.5, "ganhoDb": -4, "tag": "hit_grave"}
+  ]
 }
 ```
 
 - **Voz em off sem vídeo base:** defina `"base": null` para compor fotos/vídeos sobre `"fundo"`, sempre guiados pelo áudio `fala/fala-tratada.wav`.
 - **Enquadramento:** `"conter"` preserva imagem inteira com letterbox; `"preencher"` recorta preenchido no quadro.
-- **Legendas:** `"legenda": false` desliga; `"destaque"` muda a cor da palavra ativa no instante falado; `"posicao"` aceita `alto`, `centro` ou `baixo`.
+- **Legendas proporcionais (9:16 e 16:9):** se `"tamanho"`, `"margem"` e `"contorno"` forem omitidos, `montar.py` escala pela **largura** em vertical (`h > w`) e pela **altura** em horizontal (`w >= h`, ~`56 px` em `1920x1080`). `"fonteDestaque"` e `"destaqueItalico": true` aplicam dupla tipografia (ex.: frase sans + palavra-chave em serifa itálica). Use `"suprimirLegenda": true` por camada (ou `"ocultarComCamadas": true` global) para impedir frase duplicada com *title cards*. `"legenda": false` desliga tudo.
+- **Música por tramos & Ducking:** `"ducking": true` (padrão) aplica `sidechaincompress` guiado pela voz em `48 kHz` estéreo. `"tramos"` aceita `modo` (`normal`, `pulso`, `silencio`, `tema`) ou `"ganhoDb"` explícito com crossfade (`fadeSeg`).
+- **SFX anti-repetição:** `montar.py` rejeita automaticamente dois SFX consecutivos com o mesmo `arquivo` ou `tag` (use `"permitirRepetir": true` somente quando intencional).
+- **Vídeos longos (chunks):** vídeos com `> 12` camadas, duração `> 180 s` ou `"chunkSegundos"` definido renderizam em segmentos de vídeo independentes (evitando estouro de RAM/FDs no `filter_complex`), concatenam com `-c:v copy` e muxam **uma única faixa de áudio contínua** sem emendas.
+- **Normalização final:** `"normalizar": true` aplica `loudnorm=I=-14:TP=-1.5:LRA=7`.
+- **Validação rápida antes de renderizar:**
+  ```powershell
+  python "E:\fluxo-de-edicao\skills\editar-video\scripts\montar.py" "<pasta do vídeo>" --validar
+  ```
 - **Encoders GPU:** `montar.py` testa automaticamente `h264_amf` (AMD RX 6600) -> `h264_nvenc` -> `h264_qsv` -> `libx264` (`--encoder cpu` disponível para dimensões especiais).
 
 ## Animações HTML Transparentes (`window.quadro(t)`)
@@ -43,7 +70,9 @@ Requisitos: Python `3.10+`, `ffmpeg` + `ffprobe` com filtro `ass` (`libass`). Pa
 Crie uma página HTML determinística em `edicao/cena.html` expondo `window.quadro = t => { ... }` (inclusive para `t = 0`), depois gere `.mov` (`qtrle` + canal alfa `argb`):
 
 ```powershell
-node "C:\Users\tharcio\.gemini\config\skills\editar-video\scripts\animar.mjs" "<projeto>\edicao\cena.html" "<projeto>\edicao\detalhe.mov" 600 180 1.5 30
+node "C:\Users\tharcio\.gemini\config\skills\editar-video\scripts\animar.mjs" "<projeto>\edicao\cena.html" "<projeto>\edicao\detalhe.mov" 1920 1080 2.2 30
 ```
+
+Para cenas editoriais prontas (*blur-in → foco*, *camera push*, micro-tremor determinístico, recorte ancorado na base, alternância claro/escuro/transparente), copie e configure [`templates/editorial-16x9.html`](templates/editorial-16x9.html) passando `window.CENA_CONFIG` (suporta `1920x1080` e `1080x1920` automaticamente).
 
 O `.mov` gerado entra tanto em `montagem.json` (`camadas`) quanto na track `V3` do **FilmCraft**.

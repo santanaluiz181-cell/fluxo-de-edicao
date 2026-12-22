@@ -19,15 +19,18 @@ Arquitetura de produção audiovisual e motion graphics para coedição em 4 mã
 | **Motion Canvas / Tracking** | `Motlab` (`staryone/motlab`) | `renderAt(t)` em `<canvas>`, beat-sync, object tracking, matte e viewer clicável | Sequência / Vídeo Alfa -> Track `V3` |
 | **HTML Motion / Documental** | `HyperFrames` | Title cards, mapas, lower-thirds data-driven em HTML/CSS/SVG | Render frame-a-frame determinístico |
 | **NLE Timeline 4-Mãos** | `FilmCraft` (Rust NLE) | Corte bruto, B-roll (`V1`/`V2`), inserts Alfa (`V3`), áudio (`A1`–`A4`), cores | MCP Bridge `127.0.0.1:9876` / `.fcproj` |
-| **Áudio & QA Final** | `FFmpeg` + `earshot-audio` + Breakdown HTML | Sidechain ducking, `-14 LUFS` / `-1.5 dBTP` EBU R128, auditoria de legendas | Master Final `.mp4` + Sheet HTML |
+| **Direção Editorial `16:9` / Long-Form** | [`editorial-direction-16x9.md`](skills/fluxo-de-edicao/references/editorial-direction-16x9.md) + [`editorial-16x9.html`](skills/editar-video/templates/editorial-16x9.html) | Macro-ritmo em ondas, assimetria 60/40, polaridade claro/escuro e *blur-in* | Beats `V3` (`16:9`/`9:16`) via `animar.mjs` |
+| **Colagem Digital 2.5D (PSD → Código)** | [`collage-psd-25d.md`](skills/fluxo-de-edicao/references/collage-psd-25d.md) + [`scripts/psd_to_collage.py`](scripts/psd_to_collage.py) | Camadas PSD/PNG → paralaxe 2.5D, *speed ramps* e checagem de oclusão de rosto | `collage_manifest.json` + `collage_scene.html` |
+| **QA de Recortes (Alfa)** | [`scripts/cutout_qa.py`](scripts/cutout_qa.py) | Valida canal alfa, *grounding* inferior, halos claros e buracos internos | Relatório JSON (`ok`, `recommended_layout`) |
+| **Áudio & QA Final** | `FFmpeg` + `earshot-audio` + Breakdown HTML | Sidechain ducking, tramos dramáticos, anti-repetição de SFX, `-14 LUFS` / `-1.5 dBTP` | Master Final `.mp4` + Sheet HTML |
 
 ## Pipeline em 6 Etapas
 
 ```text
 00 Ideia (/roteiro) + DESIGN_SPEC (/human-craft-frontend)
   -> 01 Cirurgia de Fala (/tratar-fala: Vulkan ASR + WSOLA + h264_amf) & Huashu Beat Map
-    -> 02 Assets & Motion (animar.mjs | MotionClone Trilha A/B | EffectCraft | Motlab)
-      -> 03 Fast-Cut (/editar-video: montar.py) OU Overlay ProRes Alfa -> Track V3 (FilmCraft)
+    -> 02 Assets & Motion (animar.mjs | psd_to_collage.py | MotionClone | EffectCraft | Motlab) + cutout_qa.py
+      -> 03 Fast-Cut / Chunks Long-Form (/editar-video: montar.py) OU Overlay ProRes Alfa -> Track V3 (FilmCraft)
         -> 04 Coedição 4 Mãos (Bridge 9876 FilmCraft + 9877 EffectCraft)
           -> 05 Mix -14 LUFS + QA Breakdown Sheet -> Master Final
 ```
@@ -39,12 +42,14 @@ Arquitetura de produção audiovisual e motion graphics para coedição em 4 mã
 
 ## Estrutura do Repositório
 
-- [`skills/fluxo-de-edicao/`](skills/fluxo-de-edicao/SKILL.md): skill orquestradora (`/fluxo-de-edicao` / `/fluxo-de-edição`) + referências bridge e portões de áudio/QA.
-- [`skills/roteiro/`](skills/roteiro/SKILL.md): skill `/roteiro` para roteiros faláveis na voz do criador.
+- [`skills/fluxo-de-edicao/`](skills/fluxo-de-edicao/SKILL.md): skill orquestradora (`/fluxo-de-edicao` / `/fluxo-de-edição`) + referências bridge, [direção editorial `16:9` / long-form](skills/fluxo-de-edicao/references/editorial-direction-16x9.md), [colagem digital 2.5D](skills/fluxo-de-edicao/references/collage-psd-25d.md) e portões de áudio/QA.
+- [`skills/roteiro/`](skills/roteiro/SKILL.md): skill `/roteiro` para roteiros faláveis na voz do criador (com tabela visual opcional por frase).
 - [`skills/tratar-fala/`](skills/tratar-fala/SKILL.md): skill `/tratar-fala` + [`tratar.py`](skills/tratar-fala/scripts/tratar.py) (remoção inteligente de silêncio, WSOLA, Vulkan ASR e encode AMD `h264_amf`).
-- [`skills/editar-video/`](skills/editar-video/SKILL.md): skill `/editar-video` + [`montar.py`](skills/editar-video/scripts/montar.py) + [`animar.mjs`](skills/editar-video/scripts/animar.mjs) (ASS karaokê + animações HTML transparentes `qtrle` em `h264_amf`).
+- [`skills/editar-video/`](skills/editar-video/SKILL.md): skill `/editar-video` + [`montar.py`](skills/editar-video/scripts/montar.py) (ASS karaokê `9:16`/`16:9`, dupla tipografia `fonteDestaque`/`destaqueItalico`, supressão anti-duplicação, `sidechaincompress` + tramos, SFX anti-repetição e render em chunks) + [`animar.mjs`](skills/editar-video/scripts/animar.mjs) + [`templates/editorial-16x9.html`](skills/editar-video/templates/editorial-16x9.html).
 - [`skills/motionclone/`](skills/motionclone/SKILL.md): skill `/motionclone` em trilha dupla (`LPengYang/MotionClone` + `/reanimate` + `/huashu-motion`).
 - [`scripts/beat_sync_bridge.py`](scripts/beat_sync_bridge.py): relógio rítmico Huashu-Motion gerando `huashu_beat_map.json` e `markers.csv`.
+- [`scripts/cutout_qa.py`](scripts/cutout_qa.py): validador objetivo de recortes com alfa (ancoragem na base, halo claro e furos internos).
+- [`scripts/psd_to_collage.py`](scripts/psd_to_collage.py): extrator de `.psd` (via `psd-tools`) ou pasta de PNGs RGBA para colagem 2.5D (`collage_manifest.json` + `collage_scene.html` com paralaxe, *speed ramps* e alerta de oclusão).
 - [`scripts/motionclone_runner.py`](scripts/motionclone_runner.py): preparador/validador de jobs `.jsonl` para `E:\ferramentas\MotionClone`.
 - [`scripts/setup_mcps.py`](scripts/setup_mcps.py): registra `filmcraft-bridge`, `filmcraft-headless`, `effectcraft-bridge`, `effectcraft-headless` e `blender` (`rust-blender-mcp`) no `mcp_config.json`.
 - [`scripts/install_blender_mcp.py`](scripts/install_blender_mcp.py): instala em qualquer PC o binário portátil `rust-blender-mcp` e o addon do Blender em `E:\ferramentas`.
@@ -52,6 +57,7 @@ Arquitetura de produção audiovisual e motion graphics para coedição em 4 mã
 - [`scripts/style_xray.py`](scripts/style_xray.py): extrator quantitativo de estilo de referência (`cuts.json`, `colors.json`, `sheets/*.jpg`, `frames/*.png`, `style-card.md` e `huashu_beat_map.json`).
 - [`scripts/launch_studio.ps1`](scripts/launch_studio.ps1): inicia FilmCraft (`--control 9876` + `FILMCRAFT_CONTROL_TOKEN`), EffectCraft (`--control 9877`) e opcionalmente Blender (`-App Blender` ou `-IncludeBlender`).
 - [`tests/test_fluxo_de_edicao.py`](tests/test_fluxo_de_edicao.py): suíte `unittest` com testes end-to-end e negativos/mutação.
+- [`tests/test_editorial_longform.py`](tests/test_editorial_longform.py): suíte `unittest` cross-platform para `montar.py` (`16:9`, supressão de legenda, *ducking*/tramos/SFX, chunks), `cutout_qa.py` e template HTML.
 
 ## Quickstart
 

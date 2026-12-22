@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Editorial Cutout Scene — 16:9 / 9:16 (window.quadro)</title>
+  <style>
+    :root {
+      --bg-light: #f2efe9;
+      --bg-dark: #111214;
+      --ink-light: #141517;
+      --ink-dark: #f4f1ea;
+      --accent: #2f8f5b;
+      --u: 1px;
+      --cam-x: 0px;
+      --cam-y: 0px;
+      --cam-scale: 1;
+      --cam-rot: 0deg;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: "Liberation Sans", "DejaVu Sans", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: transparent;
+    }
+
+    .stage.polarity-light {
+      background:
+        radial-gradient(ellipse at 50% 42%, rgba(255, 255, 255, 0.55) 0%, rgba(226, 221, 211, 0.55) 75%, rgba(208, 202, 190, 0.85) 100%),
+        var(--bg-light);
+      color: var(--ink-light);
+    }
+
+    .stage.polarity-dark {
+      background:
+        radial-gradient(circle at 50% 48%, rgba(36, 46, 41, 0.48) 0%, rgba(17, 18, 20, 0.92) 66%, #090a0c 100%),
+        var(--bg-dark);
+      color: var(--ink-dark);
+    }
+
+    .stage.polarity-transparent {
+      background: transparent;
+      color: var(--ink-dark);
+    }
+
+    /* Textura sutil de papel / grão 35mm (sem CDN externo) */
+    .grain {
+      position: absolute;
+      inset: -4%;
+      pointer-events: none;
+      opacity: 0.06;
+      mix-blend-mode: multiply;
+      z-index: 4;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    .stage.polarity-dark .grain {
+      opacity: 0.08;
+      mix-blend-mode: screen;
+    }
+
+    .stage.polarity-transparent .grain {
+      display: none;
+    }
+
+    /* Halo geométrico sutil da cor de acento atrás do recorte */
+    .accent-arc {
+      position: absolute;
+      width: calc(760 * var(--u));
+      height: calc(760 * var(--u));
+      border-radius: 50%;
+      border: calc(2 * var(--u)) solid color-mix(in srgb, var(--accent) 42%, transparent);
+      pointer-events: none;
+      opacity: 0;
+      z-index: 1;
+    }
+
+    .stage.layout-split-left .accent-arc {
+      left: 10%;
+      bottom: -24%;
+    }
+
+    .stage.layout-split-right .accent-arc {
+      right: 10%;
+      bottom: -24%;
+    }
+
+    .stage.layout-center-title .accent-arc,
+    .stage.layout-question-void .accent-arc {
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      border-width: calc(1.5 * var(--u));
+      opacity: 0.25;
+    }
+
+    .camera {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-origin: 50% 54%;
+      transform:
+        translate3d(var(--cam-x), var(--cam-y), 0)
+        scale(var(--cam-scale))
+        rotate(var(--cam-rot));
+      will-change: transform, filter;
+      z-index: 2;
+    }
+
+    /* Sujeito recortado: SEMPRE ancorado além da borda inferior (zero faixa branca mesmo com shake) */
+    .subject-wrap {
+      position: absolute;
+      bottom: calc(-28 * var(--u));
+      height: 94vh;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 2;
+      transform-origin: 50% 100%;
+    }
+
+    .stage.layout-split-left .subject-wrap {
+      left: 3vw;
+      width: 48vw;
+    }
+
+    .stage.layout-split-right .subject-wrap {
+      right: 3vw;
+      width: 48vw;
+    }
+
+    .stage.layout-center-title .subject-wrap,
+    .stage.layout-question-void .subject-wrap {
+      left: 50%;
+      transform: translateX(-50%);
+      width: 68vw;
+      height: 82vh;
+    }
+
+    /* Fallback para 9:16 vertical */
+    .stage.is-vertical .subject-wrap {
+      left: 50%;
+      right: auto;
+      transform: translateX(-50%);
+      width: 96vw;
+      height: 62vh;
+    }
+
+    .subject-img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      object-position: center bottom;
+      display: block;
+      filter: grayscale(1) contrast(1.1) brightness(1.02) drop-shadow(0 calc(18 * var(--u)) calc(42 * var(--u)) rgba(0, 0, 0, 0.24));
+    }
+
+    .stage.polarity-dark .subject-img {
+      filter: grayscale(1) contrast(1.14) brightness(0.95) drop-shadow(0 0 calc(56 * var(--u)) color-mix(in srgb, var(--accent) 28%, transparent));
+    }
+
+    .subject-silhouette {
+      width: calc(460 * var(--u));
+      height: calc(740 * var(--u));
+      background: linear-gradient(180deg, rgba(20, 21, 23, 0.96) 0%, rgba(20, 21, 23, 0.88) 70%, rgba(20, 21, 23, 1) 100%);
+      border-radius: calc(230 * var(--u)) calc(230 * var(--u)) 0 0;
+      box-shadow: inset 0 calc(20 * var(--u)) calc(70 * var(--u)) color-mix(in srgb, var(--accent) 26%, transparent);
+    }
+
+    .stage.polarity-dark .subject-silhouette {
+      background: linear-gradient(180deg, rgba(244, 241, 234, 0.14) 0%, rgba(12, 13, 16, 0.98) 58%, #070809 100%);
+    }
+
+    /* Bloco tipográfico editorial: apoio limpo + palavra-chave gigante em serifa itálica */
+    .copy-block {
+      position: absolute;
+      z-index: 3;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: calc(10 * var(--u));
+      padding: calc(48 * var(--u)) calc(64 * var(--u));
+    }
+
+    .stage.layout-split-left .copy-block {
+      right: 4vw;
+      top: 0;
+      bottom: 0;
+      width: 48vw;
+      align-items: flex-start;
+      text-align: left;
+    }
+
+    .stage.layout-split-right .copy-block {
+      left: 4vw;
+      top: 0;
+      bottom: 0;
+      width: 48vw;
+      align-items: flex-start;
+      text-align: left;
+    }
+
+    .stage.layout-center-title .copy-block,
+    .stage.layout-question-void .copy-block {
+      inset: 0;
+      align-items: center;
+      text-align: center;
+    }
+
+    .stage.layout-center-title.has-subject .copy-block {
+      justify-content: flex-start;
+      padding-top: calc(74 * var(--u));
+    }
+
+    .stage.is-vertical .copy-block {
+      left: 0;
+      right: 0;
+      top: calc(96 * var(--u));
+      bottom: auto;
+      width: 100%;
+      align-items: center;
+      text-align: center;
+      padding: 0 calc(48 * var(--u));
+    }
+
+    .support {
+      font-size: calc(44 * var(--u));
+      line-height: 1.15;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      max-width: 18ch;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 0.24em;
+    }
+
+    .stage.layout-center-title .support,
+    .stage.layout-question-void .support,
+    .stage.is-vertical .support {
+      justify-content: center;
+    }
+
+    .support .word {
+      display: inline-block;
+      opacity: 0;
+    }
+
+    .keyword {
+      font-family: "Liberation Serif", "DejaVu Serif", Georgia, "Times New Roman", serif;
+      font-style: italic;
+      font-weight: 700;
+      font-size: calc(168 * var(--u));
+      line-height: 1.04;
+      letter-spacing: -0.035em;
+      color: var(--accent);
+      text-transform: none;
+      opacity: 0;
+      transform-origin: left center;
+    }
+
+    .stage.layout-center-title .keyword,
+    .stage.layout-question-void .keyword,
+    .stage.is-vertical .keyword {
+      font-size: calc(196 * var(--u));
+      transform-origin: center center;
+    }
+
+    /* Regra de contraste adaptativo quando o texto cruza o sujeito ou fundo escuro */
+    .stage.over-subject .support,
+    .stage.polarity-dark .support {
+      color: var(--ink-dark);
+      text-shadow: 0 calc(6 * var(--u)) calc(26 * var(--u)) rgba(0, 0, 0, 0.58);
+    }
+
+    .stage.over-subject .keyword {
+      color: color-mix(in srgb, var(--accent) 55%, #f6f4ef);
+      text-shadow: 0 calc(10 * var(--u)) calc(34 * var(--u)) rgba(0, 0, 0, 0.62);
+    }
+
+    .stage.polarity-dark .keyword {
+      color: color-mix(in srgb, var(--accent) 68%, #ffffff);
+      text-shadow: 0 0 calc(46 * var(--u)) color-mix(in srgb, var(--accent) 36%, transparent);
+    }
+
+    .accent-rule {
+      width: calc(96 * var(--u));
+      height: calc(5 * var(--u));
+      margin-top: calc(28 * var(--u));
+      background: var(--accent);
+      transform-origin: left center;
+      transform: scaleX(0);
+    }
+
+    .stage.layout-center-title .accent-rule,
+    .stage.layout-question-void .accent-rule,
+    .stage.is-vertical .accent-rule {
+      transform-origin: center center;
+    }
+
+    .spark {
+      position: absolute;
+      width: calc(20 * var(--u));
+      height: calc(20 * var(--u));
+      background: var(--accent);
+      clip-path: polygon(50% 0%, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0% 50%, 38% 38%);
+      pointer-events: none;
+      opacity: 0;
+      z-index: 3;
+    }
+
+    .stage.layout-split-left .spark { left: 46vw; top: 20vh; }
+    .stage.layout-split-right .spark { right: 46vw; top: 20vh; }
+    .stage.layout-center-title .spark,
+    .stage.layout-question-void .spark { left: 22vw; top: 24vh; }
+
+    /* Flash breve de saída */
+    .flash-layer {
+      position: absolute;
+      inset: 0;
+      background: #ffffff;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .stage.polarity-dark .flash-layer {
+      background: color-mix(in srgb, var(--accent) 22%, #f4f1ea);
+    }
+  </style>
+</head>
+<body>
+  <div id="stage" class="stage polarity-light layout-split-left">
+    <div id="camera" class="camera">
+      <div id="accentArc" class="accent-arc"></div>
+      <div id="spark" class="spark"></div>
+      <div id="subjectWrap" class="subject-wrap"></div>
+      <div id="copyBlock" class="copy-block">
+        <div id="support" class="support"></div>
+        <div id="keyword" class="keyword"></div>
+        <div id="accentRule" class="accent-rule"></div>
+      </div>
+    </div>
+    <div class="grain"></div>
+    <div id="flash" class="flash-layer"></div>
+  </div>
+
+  <script>
+    /**
+     * Configuração padrão — sobrescreva via `window.CENA_CONFIG = { ... }` antes de chamar
+     * `window.quadro(t)` ou passando JSON codificado em `?config=<encodeURIComponent(json)>`.
+     */
+    const DEFAULT_CONFIG = {
+      polarity: "light",          // "light" | "dark" | "transparent"
+      layout: "split-left",       // "split-left" | "split-right" | "center-title" | "question-void"
+      accent: "#2F8F5B",
+      support: "era grande demais para",
+      keyword: "ignorar",
+      wordTimes: null,            // opcional: array de segundos [0.05, 0.22, ...]
+      keywordTime: 0.42,          // instante em que a palavra-chave foca e dispara camera push
+      duration: 2.2,
+      image: "",                  // caminho/URL de PNG recortado transparente (ancorado no rodapé)
+      overSubject: false,         // true ativa texto claro com sombra
+      silhouette: true,           // exibe silhueta editorial se image estiver vazia
+      exitFlash: false,           // flash curto nos últimos 0.14s (reservar para viradas de ideia)
+      shakeAmp: 3.5,              // amplitude sutil de mão (px @ 1080p)
+      pushScale: 0.045            // empurrão de câmera na palavra-chave
+    };
+
+    function readQueryConfig() {
+      const raw = new URLSearchParams(window.location.search).get("config");
+      if (!raw) return {};
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return {};
+      }
+    }
+
+    function clamp01(v) {
+      return Math.max(0, Math.min(1, v));
+    }
+
+    // Entra rápido, freia longo (expo-out forte — sem aspecto de slide linear)
+    function easeOutExpo(x) {
+      const t = clamp01(x);
+      return t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
+    }
+
+    function easeOutCubic(x) {
+      const t = clamp01(x);
+      return 1 - Math.pow(1 - t, 3);
+    }
+
+    function applyConfig() {
+      const cfg = Object.assign({}, DEFAULT_CONFIG, readQueryConfig(), window.CENA_CONFIG || {});
+      const w = window.innerWidth || 1920;
+      const h = window.innerHeight || 1080;
+      const u = Math.min(w, h) / 1080;
+      const isVertical = h > w;
+
+      const root = document.documentElement;
+      root.style.setProperty("--accent", cfg.accent);
+      root.style.setProperty("--u", `${u}px`);
+
+      const stage = document.getElementById("stage");
+      stage.className = [
+        "stage",
+        `polarity-${cfg.polarity}`,
+        `layout-${cfg.layout}`,
+        isVertical ? "is-vertical" : "",
+        cfg.overSubject ? "over-subject" : "",
+        cfg.image || cfg.silhouette ? "has-subject" : ""
+      ].filter(Boolean).join(" ");
+
+      const subjectWrap = document.getElementById("subjectWrap");
+      subjectWrap.innerHTML = "";
+      if (cfg.image) {
+        const img = document.createElement("img");
+        img.className = "subject-img";
+        img.src = cfg.image;
+        img.alt = "";
+        subjectWrap.appendChild(img);
+      } else if (cfg.silhouette) {
+        const sil = document.createElement("div");
+        sil.className = "subject-silhouette";
+        subjectWrap.appendChild(sil);
+      }
+
+      const supportEl = document.getElementById("support");
+      supportEl.innerHTML = "";
+      const supportWords = (cfg.support || "").trim().split(/\s+/).filter(Boolean);
+      const wordSpans = supportWords.map(txt => {
+        const span = document.createElement("span");
+        span.className = "word";
+        span.textContent = txt;
+        supportEl.appendChild(span);
+        return span;
+      });
+
+      const keywordEl = document.getElementById("keyword");
+      keywordEl.textContent = cfg.keyword || "";
+
+      return { cfg, u, wordSpans, keywordEl, supportEl, subjectWrap };
+    }
+
+    let state = applyConfig();
+
+    window.setConfig = function setConfig(partial) {
+      window.CENA_CONFIG = Object.assign({}, window.CENA_CONFIG || {}, partial || {});
+      state = applyConfig();
+    };
+
+    window.quadro = function quadro(tRaw) {
+      const t = Math.max(0, Number(tRaw) || 0);
+      const { cfg, u, wordSpans, keywordEl, subjectWrap } = state;
+
+      const focusTime = Math.max(0.08, Number(cfg.keywordTime) || 0.42);
+      const enterProgress = easeOutExpo(t / focusTime);
+      const settleProgress = easeOutCubic(t / (focusTime + 0.55));
+
+      // Micro-movimento contínuo determinístico (sem Math.random -> reprodutível)
+      const driftX = (Math.sin(t * 1.45) * 0.6 + Math.sin(t * 3.17 + 1.2) * 0.4) * cfg.shakeAmp * u;
+      const driftY = (Math.cos(t * 1.18 + 0.4) * 0.65 + Math.sin(t * 2.71) * 0.35) * cfg.shakeAmp * u;
+      const driftRot = Math.sin(t * 0.95) * 0.22;
+
+      // Camera push exatamente na palavra-chave
+      const sinceKey = t - focusTime;
+      const pushIn = sinceKey >= 0 ? easeOutExpo(sinceKey / 0.28) : 0;
+      const slowBreath = Math.sin(t * 1.05) * 0.008 + t * 0.008;
+      const scale = 1.07 - 0.07 * enterProgress + pushIn * cfg.pushScale + slowBreath;
+
+      // Blur-in -> foca nítido exatamente em focusTime (nunca slide-in lateral)
+      const blurPx = (1 - enterProgress) * 14 * u;
+
+      const camera = document.getElementById("camera");
+      camera.style.filter = blurPx > 0.08 ? `blur(${blurPx.toFixed(2)}px)` : "none";
+
+      const root = document.documentElement;
+      root.style.setProperty("--cam-x", `${driftX.toFixed(2)}px`);
+      root.style.setProperty("--cam-y", `${driftY.toFixed(2)}px`);
+      root.style.setProperty("--cam-scale", scale.toFixed(4));
+      root.style.setProperty("--cam-rot", `${driftRot.toFixed(3)}deg`);
+
+      // Recorte flutua sutilmente sem jamais descolar da borda inferior
+      const subjScale = 1.03 - 0.03 * settleProgress + Math.sin(t * 1.3 + 0.7) * 0.006;
+      const isCentered = cfg.layout === "center-title" || cfg.layout === "question-void" || document.getElementById("stage").classList.contains("is-vertical");
+      subjectWrap.style.transform = `${isCentered ? "translateX(-50%) " : ""}scale(${subjScale.toFixed(4)})`;
+
+      // Palavras de apoio surgem uma por uma sincronizadas à fala
+      const wordSpacing = wordSpans.length > 0 ? Math.min(0.11, (focusTime * 0.85) / wordSpans.length) : 0;
+      wordSpans.forEach((span, idx) => {
+        const start = Array.isArray(cfg.wordTimes) && Number.isFinite(cfg.wordTimes[idx])
+          ? cfg.wordTimes[idx]
+          : idx * wordSpacing;
+        const p = easeOutExpo((t - start) / 0.22);
+        span.style.opacity = p.toFixed(3);
+        span.style.filter = p < 0.98 ? `blur(${((1 - p) * 6 * u).toFixed(2)}px)` : "none";
+        span.style.transform = `scale(${(1.06 - 0.06 * p).toFixed(4)})`;
+      });
+
+      // Palavra-chave foca e bate com autoridade no instante focusTime
+      const kp = easeOutExpo((t - Math.max(0, focusTime - 0.1)) / 0.34);
+      keywordEl.style.opacity = kp.toFixed(3);
+      keywordEl.style.filter = kp < 0.99 ? `blur(${((1 - kp) * 16 * u).toFixed(2)}px)` : "none";
+      keywordEl.style.transform = `scale(${(1.18 - 0.18 * kp).toFixed(4)})`;
+
+      // Detalhes editoriais (linha de acento, arco e estrela sutil)
+      document.getElementById("accentRule").style.transform = `scaleX(${easeOutExpo((t - focusTime) / 0.42).toFixed(4)})`;
+      const arc = document.getElementById("accentArc");
+      arc.style.opacity = (0.38 * settleProgress).toFixed(3);
+      arc.style.transform = `${isCentered ? "translate(-50%, -50%) " : ""}scale(${(0.92 + 0.08 * settleProgress).toFixed(4)})`;
+
+      const spark = document.getElementById("spark");
+      spark.style.opacity = (0.85 * kp).toFixed(3);
+      spark.style.transform = `rotate(${(t * 28).toFixed(1)}deg) scale(${(0.65 + 0.35 * kp).toFixed(3)})`;
+
+      // Flash breve opcional apenas nos últimos 0.14 s
+      const flash = document.getElementById("flash");
+      if (cfg.exitFlash && cfg.duration > 0.2 && t > cfg.duration - 0.14) {
+        const fp = clamp01((t - (cfg.duration - 0.14)) / 0.14);
+        flash.style.opacity = (Math.sin(fp * Math.PI) * 0.78).toFixed(3);
+      } else {
+        flash.style.opacity = "0";
+      }
+    };
+
+    // Estado inicial válido em t = 0
+    window.quadro(0);
+  </script>
+</body>
+</html>

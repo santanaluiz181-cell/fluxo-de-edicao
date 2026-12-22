@@ -17,6 +17,14 @@ Leia o perfil do criador em `~/.gemini/meu-video/perfil.md` (ou fallback `~/.cla
 ## Entrega & Próximo Passo no Pipeline
 
 - Entregue o texto em parágrafos curtos, prontos para ler diante da câmera/microfone. Se uma imagem ou prova visual for essencial, indique separadamente entre colchetes.
+- **Modo Editorial / Long-Form (opcional, recomendado para `16:9`):** quando o vídeo misturar recortes, B-roll, gráficos ou música por tramos, entregue logo abaixo do roteiro uma tabela enxuta seguindo [`editorial-direction-16x9.md`](../fluxo-de-edicao/references/editorial-direction-16x9.md):
+
+  | Frase / Bloco | Tipo visual | Prova ou objeto + ação na palavra-chave | Polaridade | Tramo sonoro |
+  |---|---|---|---|---|
+  | (ex.: *"Era risco demais"*) | Ideia | Carta virando na palavra *"risco"* | Escuro | `silencio` -> hit único |
+  | (ex.: *"Em 2024 o custo triplicou"*) | Dado | Gráfico SVG editorial (`HyperFrames`) | Claro | `normal` (ducking) |
+
+  Faça as 3 perguntas em cada beat: (1) há prova real? (2) qual objeto atua a ideia? (3) o que ele *faz* na palavra-chave? Nunca substitua imagem por emoji ou ícone genérico.
 - Salve em `roteiro.md` na pasta do projeto (`01_ingest_bruto/` ou raiz do vídeo); se já existir um roteiro diferente, salve a revisão em outro arquivo (`roteiro-v2.md`).
 - Se o usuário pediu apenas uma abertura ou sugestão pontual, responda só com isso.
 - Pós-gravação: passe o take bruto para [`/tratar-fala`](../tratar-fala/SKILL.md) ou para o fluxo completo [`/fluxo-de-edicao`](../fluxo-de-edicao/SKILL.md).
