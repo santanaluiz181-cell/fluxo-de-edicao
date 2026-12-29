@@ -71,6 +71,50 @@ DESIGN_SPEC_TEMPLATE = """# DESIGN_SPEC — {project_name}
 - **Curva Sonora (tramos):** Problema (`pulso`) -> Segredo (queda grave) -> Pergunta (`silencio`) -> Revelação (`tema` + *riser*) -> Nome-chave (1 impacto único) -> Pedido (retorno)
 """
 
+VALID_STYLES = ("editorial", "vox")
+
+VOX_DESIGN_SPEC_TEMPLATE = """# DESIGN_SPEC — {project_name} (Estilo Vox — "Nada de Bancada")
+
+> Base: [`skills/fluxo-de-edicao/references/vox-explainer-style.md`](references/vox-explainer-style.md) + `skills/editar-video/templates/vox-explainer.html`.
+> Regra-mãe: em vez de mostrar quem fala, **mostre o que está sendo falado**.
+
+## Gate 1 — Feeling & Paleta Vox
+- **3 Adjetivos:** Didático, Ágil, Recorte Colorido
+- **Superfície:** Fundo preto `#0A0B0D` com dot-grid discreto (`rgba(255,255,255,0.10)`)
+- **Paleta:**
+  - Fundo base: `#0A0B0D`
+  - Texto de apoio (pequeno, sincronizado à fala): `#F5F3EE`
+  - Acento primário (palavra gigante **atrás** da pessoa + selos): `#F25C05`
+  - Mapa / prova geográfica: `#2A9D8F` com pino `#E63946`
+  - Manchete / recorte de jornal: `#ECE7DC` (tinta `#141517`)
+- **Tipografia:** Display bold sem serifa (`giantWord`), sans limpa (`caption`), serifa (`proof.headline`), mono (`promptBox` / selos)
+
+## Gate 2 — Referências Reais (URLs)
+- Referência 1:
+- Referência 2:
+
+## Gate 2B — Os 4 Pilares Vox
+1. **Recorte colorido em camadas:** cada pessoa e objeto em camada própria (zero grayscale forçado; validar com `cutout_qa.py`).
+2. **Palavra gigante atrás da pessoa:** 1 palavra laranja `#F25C05` em `z-index` atrás do sujeito; resto do texto branco pequeno.
+3. **Prova documental:** falou de lugar → mapa (`#2A9D8F` + pino `#E63946`); falou de notícia → manchete real verificada.
+4. **Câmera 2.5D:** `cameraPath` passeando suavemente pelas camadas com paralaxe (`bg` → `giantWord` → `subject` → `objects`/`proof`).
+
+## Gate 3 — Mapa de Layout & Tracks
+- `V1`: A-roll de apoio (sem bancada estática desnecessária) / fundo dot-grid
+- `V2`: Recortes coloridos e B-roll de prova documental
+- `V3`: Overlays Alfa (`vox-explainer.html` / `collage_scene.html` / `EffectCraft` / `Motlab`)
+- `A1`: Diálogo / Narração (`-16 LUFS` alvo individual, sidechain master)
+- `A2`: Som ambiente
+- `A3`: Música / Trilha (`ducking -12 dB` sob fala, por tramos dramáticos)
+- `A4`: SFX procedurais (`pop` / papel / impacto grave — zero repetição consecutiva)
+
+## Gate 4 — Anti-Slop & QA
+- **Anti-duplicação:** ativar `suprimirLegenda: true` nas camadas `vox-explainer.html` que exibem `caption`.
+- **Fatos e provas:** nunca inventar manchete, data, mapa ou número.
+- **Recortes:** validar com `cutout_qa.py --require-grounded` (pessoas) ou sem `--require-grounded` (objetos flutuantes).
+- **Audio master:** `-14 LUFS`, `-1.5 dBTP`, `48 kHz`.
+"""
+
 
 def validate_project_name(name: str) -> str:
     """Valida slug seguro de projeto, bloqueando vazios, espaços e path traversal."""
@@ -85,6 +129,14 @@ def validate_project_name(name: str) -> str:
     return name
 
 
+def validate_style(style: str) -> str:
+    """Valida preset estético suportado para scaffold de projeto."""
+    norm = str(style or "").strip().lower()
+    if norm not in VALID_STYLES:
+        raise ValueError(f"Estilo inválido: {style!r}. Use um de: {', '.join(VALID_STYLES)}.")
+    return norm
+
+
 def resolve_project_dir(root: Path, name: str) -> Path:
     """Resolve diretório do projeto garantindo confinamento estrito sob root."""
     safe_name = validate_project_name(name)
@@ -97,13 +149,21 @@ def resolve_project_dir(root: Path, name: str) -> Path:
     return target
 
 
-def build_manifest(project_name: str, fps: int = 30, width: int = 1920, height: int = 1080) -> dict[str, Any]:
+def build_manifest(
+    project_name: str,
+    fps: int = 30,
+    width: int = 1920,
+    height: int = 1080,
+    style: str = "editorial",
+) -> dict[str, Any]:
     """Gera manifesto estrutural compatível com FilmCraft e EffectCraft."""
     if fps <= 0 or width <= 0 or height <= 0:
         raise ValueError("fps, width e height devem ser inteiros positivos.")
+    chosen_style = validate_style(style)
     return {
         "schema": "fluxo-de-edicao/v1",
         "project": project_name,
+        "style": chosen_style,
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "video": {
             "width": width,
@@ -131,9 +191,11 @@ def scaffold_project(
     fps: int = 30,
     width: int = 1920,
     height: int = 1080,
+    style: str = "editorial",
     force: bool = False,
 ) -> dict[str, Any]:
     """Cria pastas padrão, DESIGN_SPEC.md e project_manifest.json."""
+    chosen_style = validate_style(style)
     target = resolve_project_dir(root, name)
     created_dirs: list[str] = []
 
@@ -144,17 +206,19 @@ def scaffold_project(
             created_dirs.append(rel)
         sub.mkdir(parents=True, exist_ok=True)
 
+    spec_template = VOX_DESIGN_SPEC_TEMPLATE if chosen_style == "vox" else DESIGN_SPEC_TEMPLATE
     spec_path = target / "00_estilo_e_rulebooks" / "DESIGN_SPEC.md"
     if force or not spec_path.exists():
-        spec_path.write_text(DESIGN_SPEC_TEMPLATE.format(project_name=name), encoding="utf-8")
+        spec_path.write_text(spec_template.format(project_name=name), encoding="utf-8")
 
     manifest_path = target / "project_manifest.json"
-    manifest = build_manifest(name, fps=fps, width=width, height=height)
+    manifest = build_manifest(name, fps=fps, width=width, height=height, style=chosen_style)
     if force or not manifest_path.exists():
         manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     return {
         "project_dir": str(target),
+        "style": chosen_style,
         "created_dirs": created_dirs,
         "design_spec": str(spec_path),
         "manifest": str(manifest_path),
@@ -168,6 +232,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--fps", type=int, default=30, help="Taxa de quadros alvo (padrão: 30).")
     parser.add_argument("--width", type=int, default=1920, help="Largura do frame (padrão: 1920).")
     parser.add_argument("--height", type=int, default=1080, help="Altura do frame (padrão: 1080).")
+    parser.add_argument("--style", choices=VALID_STYLES, default="editorial", help="Preset de direção visual (editorial ou vox).")
     parser.add_argument("--force", action="store_true", help="Sobrescreve DESIGN_SPEC.md e project_manifest.json.")
     return parser.parse_args(argv)
 
@@ -180,6 +245,7 @@ def main(argv: list[str] | None = None) -> int:
         fps=args.fps,
         width=args.width,
         height=args.height,
+        style=args.style,
         force=args.force,
     )
     print(json.dumps(summary, indent=2, ensure_ascii=False))
