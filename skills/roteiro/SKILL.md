@@ -17,7 +17,7 @@ Leia o perfil do criador em `~/.gemini/meu-video/perfil.md` (ou fallback `~/.cla
 ## Entrega & Próximo Passo no Pipeline
 
 - Entregue o texto em parágrafos curtos, prontos para ler diante da câmera/microfone. Se uma imagem ou prova visual for essencial, indique separadamente entre colchetes.
-- **Modo Editorial / Long-Form (opcional, recomendado para `16:9`):** quando o vídeo misturar recortes, B-roll, gráficos ou música por tramos, entregue logo abaixo do roteiro uma tabela enxuta seguindo [`editorial-direction-16x9.md`](../fluxo-de-edicao/references/editorial-direction-16x9.md):
+- **Modo Editorial / Long-Form (opcional, recomendado para `16:9`):** quando o vídeo misturar recortes, B-roll, gráficos ou música por tramos, entregue logo abaixo do roteiro uma tabela enxuta seguindo [`editorial-direction-16x9.md`](../fluxo-de-edicao/references/editorial-direction-16x9.md) (ou, para explicativos ágeis *"nada de bancada"* com recorte colorido e prova documental, [`vox-explainer-style.md`](../fluxo-de-edicao/references/vox-explainer-style.md)):
 
   | Frase / Bloco | Tipo visual | Prova ou objeto + ação na palavra-chave | Polaridade | Tramo sonoro |
   |---|---|---|---|---|

@@ -75,4 +75,6 @@ node "C:\Users\tharcio\.gemini\config\skills\editar-video\scripts\animar.mjs" "<
 
 Para cenas editoriais prontas (*blur-in → foco*, *camera push*, micro-tremor determinístico, recorte ancorado na base, alternância claro/escuro/transparente), copie e configure [`templates/editorial-16x9.html`](templates/editorial-16x9.html) passando `window.CENA_CONFIG` (suporta `1920x1080` e `1080x1920` automaticamente).
 
+Para cenas explicativas no **estilo Vox ("nada de bancada")** (fundo preto dot-grid, recortes coloridos, palavra gigante laranja atrás do sujeito, *bounding box* de camada, mapa `#2A9D8F` + pino `#E63946`, manchete destacada, caixa de prompt e câmera 2.5D), copie e configure [`templates/vox-explainer.html`](templates/vox-explainer.html) (guia em [`vox-explainer-style.md`](../fluxo-de-edicao/references/vox-explainer-style.md)).
+
 O `.mov` gerado entra tanto em `montagem.json` (`camadas`) quanto na track `V3` do **FilmCraft**.

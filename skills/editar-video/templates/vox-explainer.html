@@ -1,0 +1,1115 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Vox Explainer Scene — 9:16 / 16:9 (window.quadro)</title>
+  <style>
+    :root {
+      --bg: #0a0b0d;
+      --dot-color: rgba(255, 255, 255, 0.14);
+      --accent: #f25c05;
+      --ink: #f5f3ee;
+      --map-teal: #2a9d8f;
+      --pin-red: #e63946;
+      --paper: #ece7dc;
+      --paper-ink: #141517;
+      --u: 1px;
+      --cam-x: 0px;
+      --cam-y: 0px;
+      --cam-scale: 1;
+      --cam-rot: 0deg;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: "Liberation Sans", "DejaVu Sans", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+    }
+
+    .stage.is-transparent {
+      background: transparent;
+    }
+
+    /* Camada 0: fundo preto + padrão discreto de pontos (dot-grid) */
+    .dot-bg {
+      position: absolute;
+      inset: -12%;
+      pointer-events: none;
+      z-index: 0;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 50% 42%, rgba(242, 92, 5, 0.10) 0%, rgba(10, 11, 13, 0) 56%),
+        radial-gradient(var(--dot-color) calc(1.7 * var(--u)), transparent calc(1.85 * var(--u)));
+      background-size: 100% 100%, calc(32 * var(--u)) calc(32 * var(--u));
+      will-change: transform;
+    }
+
+    .stage.is-transparent .dot-bg {
+      display: none;
+    }
+
+    .vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      background: radial-gradient(ellipse at 50% 48%, transparent 45%, rgba(0, 0, 0, 0.62) 100%);
+    }
+
+    .stage.is-transparent .vignette {
+      display: none;
+    }
+
+    /* Mundo 2.5D: cada camada tem fator de paralaxe próprio */
+    .world {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-origin: 50% 50%;
+    }
+
+    .depth-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      will-change: transform, opacity, filter;
+    }
+
+    /* Camada 1 (z-index: 2): palavra gigante laranja SEMPRE ATRÁS da pessoa */
+    .layer-giant {
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .giant-stack {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transform: translateY(-6vh);
+    }
+
+    .stage.is-vertical .giant-stack {
+      transform: translateY(-10vh);
+    }
+
+    .stage.is-vertical.has-proof .giant-stack {
+      transform: translateY(-27vh);
+    }
+
+    .giant-word {
+      font-family: "Liberation Sans", "DejaVu Sans", "Arial Black", Impact, sans-serif;
+      font-weight: 900;
+      font-size: calc(270 * var(--u));
+      line-height: 0.86;
+      letter-spacing: -0.045em;
+      text-transform: uppercase;
+      color: var(--accent);
+      white-space: nowrap;
+      user-select: none;
+      text-shadow: 0 calc(16 * var(--u)) calc(64 * var(--u)) rgba(242, 92, 5, 0.24);
+    }
+
+    .stage.is-vertical .giant-word {
+      font-size: calc(220 * var(--u));
+    }
+
+    .giant-ghost {
+      position: absolute;
+      font-family: "Liberation Sans", "DejaVu Sans", "Arial Black", Impact, sans-serif;
+      font-weight: 900;
+      font-size: calc(270 * var(--u));
+      line-height: 0.86;
+      letter-spacing: -0.045em;
+      text-transform: uppercase;
+      color: transparent;
+      -webkit-text-stroke: calc(2 * var(--u)) rgba(242, 92, 5, 0.26);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    .stage.is-vertical .giant-ghost {
+      font-size: calc(220 * var(--u));
+    }
+
+    /* Modo número monumental ("4 coisas") */
+    .big-number-wrap {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+      gap: calc(6 * var(--u));
+    }
+
+    .big-number-value {
+      font-weight: 900;
+      font-size: calc(460 * var(--u));
+      line-height: 0.82;
+      letter-spacing: -0.05em;
+      color: var(--accent);
+      text-shadow: 0 calc(20 * var(--u)) calc(80 * var(--u)) rgba(242, 92, 5, 0.30);
+    }
+
+    .big-number-label {
+      font-size: calc(54 * var(--u));
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink);
+    }
+
+    /* Camada 2 (z-index: 3): sujeito colorido recortado (NUNCA grayscale forçado) */
+    .layer-subject {
+      z-index: 3;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .subject-slot {
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      transform-origin: 50% 100%;
+    }
+
+    .subject-slot.grounded {
+      margin-bottom: calc(-20 * var(--u));
+      height: auto;
+      max-height: 88vh;
+    }
+
+    .stage.is-vertical .subject-slot.grounded {
+      max-height: 66vh;
+    }
+
+    .subject-slot.floating {
+      margin-bottom: 14vh;
+      height: auto;
+      max-height: 62vh;
+    }
+
+    .subject-img {
+      max-width: 78vw;
+      max-height: 86vh;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      object-position: center bottom;
+      display: block;
+      /* Recorte colorido de alto contraste estilo Vox */
+      filter: saturate(1.08) contrast(1.06) drop-shadow(0 calc(22 * var(--u)) calc(46 * var(--u)) rgba(0, 0, 0, 0.65));
+    }
+
+    .stage.is-vertical .subject-img {
+      max-height: 64vh;
+    }
+
+    .subject-placeholder {
+      width: calc(400 * var(--u));
+      height: calc(540 * var(--u));
+      border-radius: calc(200 * var(--u)) calc(200 * var(--u)) calc(18 * var(--u)) calc(18 * var(--u));
+      background:
+        radial-gradient(circle at 42% 28%, #f6c445 0 26%, transparent 27%),
+        linear-gradient(160deg, #2563eb 0%, #1d4ed8 58%, #0f172a 100%);
+      border: calc(4 * var(--u)) solid rgba(255, 255, 255, 0.90);
+      box-shadow: 0 calc(26 * var(--u)) calc(64 * var(--u)) rgba(0, 0, 0, 0.68);
+    }
+
+    .stage.is-vertical.has-proof .subject-placeholder {
+      width: calc(320 * var(--u));
+      height: calc(420 * var(--u));
+    }
+
+    /* Moldura opcional de recorte (bounding box didática do pilar 1) */
+    .bbox {
+      position: absolute;
+      inset: calc(-14 * var(--u)) calc(-18 * var(--u)) calc(32 * var(--u));
+      border: calc(2.5 * var(--u)) dashed rgba(242, 92, 5, 0.92);
+      border-radius: calc(8 * var(--u));
+      pointer-events: none;
+    }
+
+    .bbox-handle {
+      position: absolute;
+      width: calc(16 * var(--u));
+      height: calc(16 * var(--u));
+      background: var(--ink);
+      border: calc(3 * var(--u)) solid var(--accent);
+      border-radius: calc(2 * var(--u));
+    }
+
+    .bbox-handle.tl { left: calc(-9 * var(--u)); top: calc(-9 * var(--u)); }
+    .bbox-handle.tr { right: calc(-9 * var(--u)); top: calc(-9 * var(--u)); }
+    .bbox-handle.bl { left: calc(-9 * var(--u)); bottom: calc(-9 * var(--u)); }
+    .bbox-handle.br { right: calc(-9 * var(--u)); bottom: calc(-9 * var(--u)); }
+
+    .bbox-tag {
+      position: absolute;
+      left: calc(-2 * var(--u));
+      top: calc(-34 * var(--u));
+      background: var(--accent);
+      color: #0a0b0d;
+      font-family: "Liberation Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+      font-size: calc(18 * var(--u));
+      font-weight: 700;
+      padding: calc(4 * var(--u)) calc(10 * var(--u));
+      border-radius: calc(4 * var(--u));
+      letter-spacing: 0.04em;
+    }
+
+    /* Camada 3 (z-index: 4): objetos flutuantes coloridos + prova documental (mapa/manchete) */
+    .layer-props {
+      z-index: 4;
+    }
+
+    .prop-item {
+      position: absolute;
+      transform-origin: 50% 50%;
+      filter: saturate(1.06) drop-shadow(0 calc(16 * var(--u)) calc(32 * var(--u)) rgba(0, 0, 0, 0.65));
+    }
+
+    .prop-item img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* Card de prova: Manchete de jornal */
+    .proof-headline {
+      position: absolute;
+      right: 5vw;
+      top: 22vh;
+      width: calc(520 * var(--u));
+      max-width: 44vw;
+      background: var(--paper);
+      color: var(--paper-ink);
+      padding: calc(28 * var(--u)) calc(32 * var(--u));
+      border-radius: calc(4 * var(--u));
+      border-top: calc(8 * var(--u)) solid var(--accent);
+      box-shadow: 0 calc(26 * var(--u)) calc(70 * var(--u)) rgba(0, 0, 0, 0.70);
+      transform-origin: 50% 50%;
+    }
+
+    .stage.is-vertical .proof-headline {
+      right: 50%;
+      top: 46vh;
+      width: calc(820 * var(--u));
+      max-width: 84vw;
+    }
+
+    .proof-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: "Liberation Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+      font-size: calc(18 * var(--u));
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #4f4b44;
+      border-bottom: calc(2 * var(--u)) solid rgba(20, 21, 23, 0.18);
+      padding-bottom: calc(10 * var(--u));
+      margin-bottom: calc(16 * var(--u));
+    }
+
+    .proof-title {
+      font-family: "Liberation Serif", "DejaVu Serif", Georgia, "Times New Roman", serif;
+      font-size: calc(40 * var(--u));
+      font-weight: 700;
+      line-height: 1.12;
+      color: var(--paper-ink);
+    }
+
+    .proof-mark {
+      background: linear-gradient(104deg, rgba(242, 92, 5, 0) 0.5%, rgba(242, 92, 5, 0.42) 2%, rgba(242, 92, 5, 0.42) 98%, rgba(242, 92, 5, 0) 99.5%);
+      padding: 0 calc(5 * var(--u));
+      border-radius: calc(4 * var(--u));
+    }
+
+    /* Card de prova: Mapa SVG estilizado (#2A9D8F + pino #E63946) */
+    .proof-map {
+      position: absolute;
+      left: 5vw;
+      top: 22vh;
+      width: calc(430 * var(--u));
+      max-width: 38vw;
+      background: rgba(16, 22, 26, 0.92);
+      border: calc(2 * var(--u)) solid rgba(42, 157, 143, 0.55);
+      border-radius: calc(16 * var(--u));
+      padding: calc(22 * var(--u));
+      box-shadow: 0 calc(26 * var(--u)) calc(64 * var(--u)) rgba(0, 0, 0, 0.72);
+    }
+
+    .stage.is-vertical .proof-map {
+      left: 50%;
+      top: 37vh;
+      width: calc(560 * var(--u));
+      max-width: 72vw;
+    }
+
+    .proof-map-label {
+      font-family: "Liberation Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+      font-size: calc(20 * var(--u));
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--map-teal);
+      margin-bottom: calc(10 * var(--u));
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .proof-map svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .proof-image-card {
+      position: absolute;
+      right: 5vw;
+      top: 20vh;
+      max-width: 40vw;
+      background: #14161a;
+      border: calc(3 * var(--u)) solid rgba(255, 255, 255, 0.16);
+      border-radius: calc(12 * var(--u));
+      padding: calc(12 * var(--u));
+      box-shadow: 0 calc(24 * var(--u)) calc(64 * var(--u)) rgba(0, 0, 0, 0.72);
+    }
+
+    .proof-image-card img {
+      display: block;
+      max-width: 100%;
+      max-height: 46vh;
+      border-radius: calc(6 * var(--u));
+    }
+
+    .stage.is-vertical .proof-image-card {
+      right: 50%;
+      top: 44vh;
+      max-width: 82vw;
+    }
+
+    /* Camada 4 (z-index: 5): selo numerado, texto branco pequeno sincronizado e caixa de prompt */
+    .layer-ui {
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: calc(56 * var(--u)) calc(64 * var(--u));
+    }
+
+    .stage.is-vertical .layer-ui {
+      padding: calc(96 * var(--u)) calc(52 * var(--u)) calc(120 * var(--u));
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: calc(24 * var(--u));
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: calc(14 * var(--u));
+      background: rgba(14, 16, 20, 0.88);
+      border: calc(2 * var(--u)) solid rgba(255, 255, 255, 0.18);
+      border-radius: 999px;
+      padding: calc(8 * var(--u)) calc(26 * var(--u)) calc(8 * var(--u)) calc(8 * var(--u));
+      box-shadow: 0 calc(12 * var(--u)) calc(32 * var(--u)) rgba(0, 0, 0, 0.55);
+    }
+
+    .badge-num {
+      width: calc(54 * var(--u));
+      height: calc(54 * var(--u));
+      border-radius: 50%;
+      background: var(--accent);
+      color: #0a0b0d;
+      font-weight: 900;
+      font-size: calc(32 * var(--u));
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .badge-label {
+      font-weight: 700;
+      font-size: calc(30 * var(--u));
+      letter-spacing: 0.03em;
+      text-transform: lowercase;
+      color: var(--ink);
+    }
+
+    .series-pill {
+      font-family: "Liberation Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+      font-size: calc(20 * var(--u));
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: rgba(245, 243, 238, 0.78);
+      border: calc(1.5 * var(--u)) solid rgba(255, 255, 255, 0.22);
+      border-radius: calc(6 * var(--u));
+      padding: calc(8 * var(--u)) calc(14 * var(--u));
+      background: rgba(10, 11, 13, 0.72);
+    }
+
+    .bottom-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: calc(20 * var(--u));
+      width: 100%;
+    }
+
+    .caption {
+      max-width: 82vw;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: calc(4 * var(--u)) 0.28em;
+      font-size: calc(40 * var(--u));
+      font-weight: 600;
+      line-height: 1.24;
+      color: var(--ink);
+      text-align: center;
+      text-shadow: 0 calc(4 * var(--u)) calc(22 * var(--u)) rgba(0, 0, 0, 0.92);
+    }
+
+    .stage.is-vertical .caption {
+      font-size: calc(46 * var(--u));
+    }
+
+    .caption .word {
+      display: inline-block;
+      opacity: 0;
+    }
+
+    .prompt-box {
+      width: min(calc(1120 * var(--u)), 88vw);
+      background: rgba(13, 15, 18, 0.94);
+      border: calc(2 * var(--u)) solid rgba(255, 255, 255, 0.22);
+      border-radius: calc(18 * var(--u));
+      padding: calc(20 * var(--u)) calc(26 * var(--u));
+      display: flex;
+      align-items: center;
+      gap: calc(18 * var(--u));
+      box-shadow: 0 calc(20 * var(--u)) calc(54 * var(--u)) rgba(0, 0, 0, 0.72);
+    }
+
+    .prompt-dot {
+      width: calc(14 * var(--u));
+      height: calc(14 * var(--u));
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .prompt-text {
+      font-family: "Liberation Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+      font-size: calc(26 * var(--u));
+      line-height: 1.35;
+      color: var(--ink);
+      text-align: left;
+      flex: 1;
+      min-height: 1.35em;
+    }
+
+    .prompt-cursor {
+      display: inline-block;
+      width: calc(11 * var(--u));
+      height: 1.05em;
+      background: var(--accent);
+      vertical-align: -0.15em;
+      margin-left: calc(4 * var(--u));
+    }
+  </style>
+</head>
+<body>
+  <div id="stage" class="stage">
+    <div id="dotBg" class="dot-bg"></div>
+    <div class="vignette"></div>
+
+    <div class="world">
+      <div id="layerGiant" class="depth-layer layer-giant"></div>
+      <div id="layerBigNumber" class="depth-layer big-number-wrap"></div>
+      <div id="layerSubject" class="depth-layer layer-subject"></div>
+      <div id="layerProps" class="depth-layer layer-props"></div>
+    </div>
+
+    <div id="layerUi" class="depth-layer layer-ui">
+      <div id="topBar" class="top-bar"></div>
+      <div id="bottomStack" class="bottom-stack">
+        <div id="caption" class="caption"></div>
+        <div id="promptWrap"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Estilo Vox Explainer ("nada de bancada") — sobrescreva `window.CENA_CONFIG`
+     * antes de `window.quadro(t)` ou passe `?config=<encodeURIComponent(json)>`.
+     */
+    const DEFAULT_CONFIG = {
+      transparent: false,         // true remove fundo preto/dot-grid para overlay alfa (Track V3)
+      accent: "#F25C05",          // Laranja editorial Vox
+      bg: "#0A0B0D",
+      giantWord: "VOX",           // Uma única palavra gigante atrás da pessoa ("" para ocultar)
+      giantTime: 0.25,            // Instante em que a palavra gigante entra com impacto
+      repeatGhostWords: true,     // Camadas de contorno atrás da palavra principal
+      bigNumber: null,            // Ex.: { value: "4", label: "coisas" }
+      badge: null,                // Ex.: { num: "1", label: "recorte" }
+      seriesLabel: "",            // Ex.: "EP. 01"
+      caption: "",                // Texto pequeno branco sincronizado à fala
+      wordTimes: null,            // Opcional: segundos por palavra vindos de palavras.json
+      subjectImage: "",           // PNG/WebP colorido recortado (NÃO força grayscale)
+      subjectGrounded: true,      // Ancorado na borda inferior (ou false para flutuar)
+      subjectPlaceholder: false,  // true mostra silhueta colorida de preview se subjectImage vazia
+      boundingBox: false,         // true desenha caixa de recorte didática ao redor do sujeito
+      boundingTag: "LAYER 01",
+      objects: [],                // Ex.: [{ image: "rolo.png", x: 18, y: 26, width: 16, depth: 1.45, rot: -8 }]
+      proof: null,                // null | { type: "map", label, coords, pinX, pinY } | { type: "headline", source, date, title, highlight } | { type: "image", image }
+      proofStart: 0.45,
+      promptBox: null,            // Ex.: { text: "faz um vídeo no estilo Vox...", start: 0.5, cps: 38 }
+      cameraPath: [
+        { t: 0.0, x: 0, y: 0, scale: 1.00, rot: 0 },
+        { t: 2.8, x: -26, y: -10, scale: 1.08, rot: -0.35 }
+      ],
+      shakeAmp: 3.0,
+      duration: 3.0
+    };
+
+    function readQueryConfig() {
+      const raw = new URLSearchParams(window.location.search).get("config");
+      if (!raw) return {};
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return {};
+      }
+    }
+
+    function clamp01(v) {
+      return Math.max(0, Math.min(1, v));
+    }
+
+    function easeOutExpo(x) {
+      const t = clamp01(x);
+      return t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
+    }
+
+    function easeInOutCubic(x) {
+      const t = clamp01(x);
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function lerp(a, b, p) {
+      return a + (b - a) * p;
+    }
+
+    function sampleCamera(path, t) {
+      if (!Array.isArray(path) || path.length === 0) {
+        return { x: 0, y: 0, scale: 1, rot: 0 };
+      }
+      const sorted = [...path].sort((a, b) => Number(a.t) - Number(b.t));
+      if (t <= Number(sorted[0].t)) {
+        return {
+          x: Number(sorted[0].x) || 0,
+          y: Number(sorted[0].y) || 0,
+          scale: Number(sorted[0].scale) || 1,
+          rot: Number(sorted[0].rot) || 0
+        };
+      }
+      for (let i = 0; i < sorted.length - 1; i++) {
+        const a = sorted[i];
+        const b = sorted[i + 1];
+        const ta = Number(a.t) || 0;
+        const tb = Number(b.t) || ta + 0.001;
+        if (t <= tb) {
+          const p = easeInOutCubic((t - ta) / Math.max(0.001, tb - ta));
+          return {
+            x: lerp(Number(a.x) || 0, Number(b.x) || 0, p),
+            y: lerp(Number(a.y) || 0, Number(b.y) || 0, p),
+            scale: lerp(Number(a.scale) || 1, Number(b.scale) || 1, p),
+            rot: lerp(Number(a.rot) || 0, Number(b.rot) || 0, p)
+          };
+        }
+      }
+      const last = sorted[sorted.length - 1];
+      return {
+        x: Number(last.x) || 0,
+        y: Number(last.y) || 0,
+        scale: Number(last.scale) || 1,
+        rot: Number(last.rot) || 0
+      };
+    }
+
+    function buildMapSvg(pinX, pinY) {
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("viewBox", "0 0 360 320");
+
+      // Grade cartográfica sutil
+      for (let i = 40; i < 360; i += 40) {
+        const v = document.createElementNS(ns, "line");
+        v.setAttribute("x1", String(i));
+        v.setAttribute("y1", "0");
+        v.setAttribute("x2", String(i));
+        v.setAttribute("y2", "320");
+        v.setAttribute("stroke", "rgba(255,255,255,0.06)");
+        v.setAttribute("stroke-width", "1");
+        svg.appendChild(v);
+      }
+      for (let j = 40; j < 320; j += 40) {
+        const h = document.createElementNS(ns, "line");
+        h.setAttribute("x1", "0");
+        h.setAttribute("y1", String(j));
+        h.setAttribute("x2", "360");
+        h.setAttribute("y2", String(j));
+        h.setAttribute("stroke", "rgba(255,255,255,0.06)");
+        h.setAttribute("stroke-width", "1");
+        svg.appendChild(h);
+      }
+
+      // Silhueta editorial estilizada do Brasil (pode ser substituída por proof.type="image" com mapa real)
+      const land = document.createElementNS(ns, "path");
+      land.setAttribute(
+        "d",
+        "M152 24 L196 36 L228 60 L264 68 L296 98 L302 134 L274 174 L262 214 L228 242 L202 276 L176 298 L158 278 L168 242 L134 214 L112 184 L80 156 L58 118 L76 74 L114 54 Z"
+      );
+      land.setAttribute("fill", "var(--map-teal)");
+      land.setAttribute("fill-opacity", "0.90");
+      land.setAttribute("stroke", "rgba(255,255,255,0.35)");
+      land.setAttribute("stroke-width", "2");
+      svg.appendChild(land);
+
+      const px = Number.isFinite(Number(pinX)) ? Number(pinX) : 186;
+      const py = Number.isFinite(Number(pinY)) ? Number(pinY) : 156;
+
+      const ring = document.createElementNS(ns, "circle");
+      ring.setAttribute("id", "mapPulse");
+      ring.setAttribute("cx", String(px));
+      ring.setAttribute("cy", String(py));
+      ring.setAttribute("r", "12");
+      ring.setAttribute("fill", "none");
+      ring.setAttribute("stroke", "var(--pin-red)");
+      ring.setAttribute("stroke-width", "3");
+      svg.appendChild(ring);
+
+      const pin = document.createElementNS(ns, "path");
+      pin.setAttribute("id", "mapPin");
+      pin.setAttribute(
+        "d",
+        `M${px} ${py} C${px - 15} ${py - 18}, ${px - 18} ${py - 36}, ${px} ${py - 40} C${px + 18} ${py - 36}, ${px + 15} ${py - 18}, ${px} ${py} Z`
+      );
+      pin.setAttribute("fill", "var(--pin-red)");
+      pin.setAttribute("stroke", "#ffffff");
+      pin.setAttribute("stroke-width", "2");
+      svg.appendChild(pin);
+
+      const dot = document.createElementNS(ns, "circle");
+      dot.setAttribute("cx", String(px));
+      dot.setAttribute("cy", String(py - 26));
+      dot.setAttribute("r", "5");
+      dot.setAttribute("fill", "#ffffff");
+      svg.appendChild(dot);
+
+      return svg;
+    }
+
+    function appendHighlightedText(container, title, highlight) {
+      const full = String(title || "");
+      const mark = String(highlight || "");
+      if (!mark || !full.includes(mark)) {
+        container.textContent = full;
+        return;
+      }
+      const idx = full.indexOf(mark);
+      container.appendChild(document.createTextNode(full.slice(0, idx)));
+      const span = document.createElement("span");
+      span.className = "proof-mark";
+      span.textContent = mark;
+      container.appendChild(span);
+      container.appendChild(document.createTextNode(full.slice(idx + mark.length)));
+    }
+
+    function applyConfig() {
+      const cfg = Object.assign({}, DEFAULT_CONFIG, readQueryConfig(), window.CENA_CONFIG || {});
+      const w = window.innerWidth || 1920;
+      const h = window.innerHeight || 1080;
+      const u = Math.min(w, h) / 1080;
+      const isVertical = h > w;
+
+      const root = document.documentElement;
+      root.style.setProperty("--accent", cfg.accent || "#F25C05");
+      root.style.setProperty("--bg", cfg.bg || "#0A0B0D");
+      root.style.setProperty("--u", `${u}px`);
+
+      const hasProof = Boolean(cfg.proof && cfg.proof.type && cfg.proof.type !== "none");
+      const stage = document.getElementById("stage");
+      stage.className = [
+        "stage",
+        isVertical ? "is-vertical" : "is-landscape",
+        hasProof ? "has-proof" : "",
+        cfg.transparent ? "is-transparent" : ""
+      ].filter(Boolean).join(" ");
+
+      // Camada 1: palavra gigante atrás da pessoa
+      const layerGiant = document.getElementById("layerGiant");
+      layerGiant.innerHTML = "";
+      let giantStack = null;
+      if (cfg.giantWord && !cfg.bigNumber) {
+        giantStack = document.createElement("div");
+        giantStack.className = "giant-stack";
+        if (cfg.repeatGhostWords) {
+          [-1, 1].forEach(dir => {
+            const ghost = document.createElement("div");
+            ghost.className = "giant-ghost";
+            ghost.textContent = cfg.giantWord;
+            ghost.style.transform = `translateY(${(dir * 165 * u).toFixed(1)}px)`;
+            giantStack.appendChild(ghost);
+          });
+        }
+        const mainWord = document.createElement("div");
+        mainWord.className = "giant-word";
+        mainWord.textContent = cfg.giantWord;
+        giantStack.appendChild(mainWord);
+        layerGiant.appendChild(giantStack);
+      }
+
+      // Modo número monumental ("4 coisas")
+      const layerBigNumber = document.getElementById("layerBigNumber");
+      layerBigNumber.innerHTML = "";
+      if (cfg.bigNumber && cfg.bigNumber.value !== undefined) {
+        const v = document.createElement("div");
+        v.className = "big-number-value";
+        v.textContent = String(cfg.bigNumber.value);
+        layerBigNumber.appendChild(v);
+        if (cfg.bigNumber.label) {
+          const l = document.createElement("div");
+          l.className = "big-number-label";
+          l.textContent = String(cfg.bigNumber.label);
+          layerBigNumber.appendChild(l);
+        }
+      }
+
+      // Camada 2: sujeito colorido recortado
+      const layerSubject = document.getElementById("layerSubject");
+      layerSubject.innerHTML = "";
+      let subjectSlot = null;
+      if (cfg.subjectImage || cfg.subjectPlaceholder) {
+        subjectSlot = document.createElement("div");
+        subjectSlot.className = `subject-slot ${cfg.subjectGrounded ? "grounded" : "floating"}`;
+
+        if (cfg.subjectImage) {
+          const img = document.createElement("img");
+          img.className = "subject-img";
+          img.src = cfg.subjectImage;
+          img.alt = "";
+          subjectSlot.appendChild(img);
+        } else {
+          const ph = document.createElement("div");
+          ph.className = "subject-placeholder";
+          subjectSlot.appendChild(ph);
+        }
+
+        if (cfg.boundingBox) {
+          const box = document.createElement("div");
+          box.className = "bbox";
+          ["tl", "tr", "bl", "br"].forEach(corner => {
+            const handle = document.createElement("div");
+            handle.className = `bbox-handle ${corner}`;
+            box.appendChild(handle);
+          });
+          if (cfg.boundingTag) {
+            const tag = document.createElement("div");
+            tag.className = "bbox-tag";
+            tag.textContent = cfg.boundingTag;
+            box.appendChild(tag);
+          }
+          subjectSlot.appendChild(box);
+        }
+        layerSubject.appendChild(subjectSlot);
+      }
+
+      // Camada 3: objetos flutuantes coloridos + prova documental
+      const layerProps = document.getElementById("layerProps");
+      layerProps.innerHTML = "";
+      const propRefs = [];
+      if (Array.isArray(cfg.objects)) {
+        cfg.objects.forEach(obj => {
+          if (!obj || !obj.image) return;
+          const wrap = document.createElement("div");
+          wrap.className = "prop-item";
+          wrap.style.left = `${Number(obj.x) || 12}vw`;
+          wrap.style.top = `${Number(obj.y) || 24}vh`;
+          wrap.style.width = `${Number(obj.width) || 14}vw`;
+          const img = document.createElement("img");
+          img.src = obj.image;
+          img.alt = "";
+          wrap.appendChild(img);
+          layerProps.appendChild(wrap);
+          propRefs.push({
+            el: wrap,
+            depth: Number(obj.depth) || 1.4,
+            rot: Number(obj.rot) || 0,
+            start: Number(obj.start) || 0.1
+          });
+        });
+      }
+
+      let proofEl = null;
+      if (cfg.proof && cfg.proof.type && cfg.proof.type !== "none") {
+        if (cfg.proof.type === "headline") {
+          proofEl = document.createElement("div");
+          proofEl.className = "proof-headline";
+          const meta = document.createElement("div");
+          meta.className = "proof-meta";
+          const src = document.createElement("span");
+          src.textContent = cfg.proof.source || "Arquivo";
+          const dt = document.createElement("span");
+          dt.textContent = cfg.proof.date || "";
+          meta.appendChild(src);
+          meta.appendChild(dt);
+          const title = document.createElement("div");
+          title.className = "proof-title";
+          appendHighlightedText(title, cfg.proof.title, cfg.proof.highlight);
+          proofEl.appendChild(meta);
+          proofEl.appendChild(title);
+          layerProps.appendChild(proofEl);
+        } else if (cfg.proof.type === "map") {
+          proofEl = document.createElement("div");
+          proofEl.className = "proof-map";
+          const label = document.createElement("div");
+          label.className = "proof-map-label";
+          const name = document.createElement("span");
+          name.textContent = cfg.proof.label || "LOCAL";
+          const coords = document.createElement("span");
+          coords.textContent = cfg.proof.coords || "";
+          label.appendChild(name);
+          label.appendChild(coords);
+          proofEl.appendChild(label);
+          proofEl.appendChild(buildMapSvg(cfg.proof.pinX, cfg.proof.pinY));
+          layerProps.appendChild(proofEl);
+        } else if (cfg.proof.type === "image" && cfg.proof.image) {
+          proofEl = document.createElement("div");
+          proofEl.className = "proof-image-card";
+          const img = document.createElement("img");
+          img.src = cfg.proof.image;
+          img.alt = "";
+          proofEl.appendChild(img);
+          layerProps.appendChild(proofEl);
+        }
+      }
+
+      // Camada 4: selo numerado, série, caption e caixa de prompt
+      const topBar = document.getElementById("topBar");
+      topBar.innerHTML = "";
+      if (cfg.badge && (cfg.badge.num !== undefined || cfg.badge.label)) {
+        const badge = document.createElement("div");
+        badge.className = "badge";
+        const num = document.createElement("span");
+        num.className = "badge-num";
+        num.textContent = String(cfg.badge.num ?? "");
+        const lbl = document.createElement("span");
+        lbl.className = "badge-label";
+        lbl.textContent = String(cfg.badge.label ?? "");
+        badge.appendChild(num);
+        badge.appendChild(lbl);
+        topBar.appendChild(badge);
+      } else {
+        topBar.appendChild(document.createElement("div"));
+      }
+      if (cfg.seriesLabel) {
+        const pill = document.createElement("div");
+        pill.className = "series-pill";
+        pill.textContent = String(cfg.seriesLabel);
+        topBar.appendChild(pill);
+      }
+
+      const captionEl = document.getElementById("caption");
+      captionEl.innerHTML = "";
+      const words = String(cfg.caption || "").trim().split(/\s+/).filter(Boolean);
+      const wordSpans = words.map(txt => {
+        const span = document.createElement("span");
+        span.className = "word";
+        span.textContent = txt;
+        captionEl.appendChild(span);
+        return span;
+      });
+
+      const promptWrap = document.getElementById("promptWrap");
+      promptWrap.innerHTML = "";
+      let promptTextEl = null;
+      let promptCursorEl = null;
+      if (cfg.promptBox && cfg.promptBox.text) {
+        const box = document.createElement("div");
+        box.className = "prompt-box";
+        const dot = document.createElement("span");
+        dot.className = "prompt-dot";
+        const txt = document.createElement("div");
+        txt.className = "prompt-text";
+        const inner = document.createElement("span");
+        const cursor = document.createElement("span");
+        cursor.className = "prompt-cursor";
+        txt.appendChild(inner);
+        txt.appendChild(cursor);
+        box.appendChild(dot);
+        box.appendChild(txt);
+        promptWrap.appendChild(box);
+        promptTextEl = inner;
+        promptCursorEl = cursor;
+      }
+
+      return {
+        cfg,
+        u,
+        isVertical,
+        giantStack,
+        subjectSlot,
+        propRefs,
+        proofEl,
+        wordSpans,
+        promptTextEl,
+        promptCursorEl
+      };
+    }
+
+    let state = applyConfig();
+
+    window.setConfig = function setConfig(partial) {
+      window.CENA_CONFIG = Object.assign({}, window.CENA_CONFIG || {}, partial || {});
+      state = applyConfig();
+    };
+
+    window.quadro = function quadro(tRaw) {
+      const t = Math.max(0, Number(tRaw) || 0);
+      const {
+        cfg,
+        u,
+        isVertical,
+        giantStack,
+        subjectSlot,
+        propRefs,
+        proofEl,
+        wordSpans,
+        promptTextEl,
+        promptCursorEl
+      } = state;
+
+      // Câmera 2.5D determinística com leve respiração de mão
+      const cam = sampleCamera(cfg.cameraPath, t);
+      const driftX = (Math.sin(t * 1.4) * 0.6 + Math.sin(t * 2.9 + 0.8) * 0.4) * cfg.shakeAmp * u;
+      const driftY = (Math.cos(t * 1.15 + 0.3) * 0.65 + Math.sin(t * 2.4) * 0.35) * cfg.shakeAmp * u;
+      const cx = cam.x * u + driftX;
+      const cy = cam.y * u + driftY;
+      const cscale = cam.scale;
+      const crot = cam.rot + Math.sin(t * 0.85) * 0.16;
+
+      // Camada 0 (dot-grid): paralaxe bem lenta
+      const dotBg = document.getElementById("dotBg");
+      dotBg.style.transform = `translate3d(${(cx * 0.18).toFixed(2)}px, ${(cy * 0.18).toFixed(2)}px, 0) scale(${(1 + (cscale - 1) * 0.25).toFixed(4)})`;
+
+      // Camada 1: palavra gigante atrás da pessoa (paralaxe 0.55)
+      const layerGiant = document.getElementById("layerGiant");
+      const gp = easeOutExpo((t - Math.max(0, Number(cfg.giantTime) || 0)) / 0.38);
+      layerGiant.style.opacity = gp.toFixed(3);
+      layerGiant.style.filter = gp < 0.99 ? `blur(${((1 - gp) * 12 * u).toFixed(2)}px)` : "none";
+      layerGiant.style.transform = `translate3d(${(cx * 0.55).toFixed(2)}px, ${(cy * 0.55).toFixed(2)}px, 0) scale(${((1 + (cscale - 1) * 0.65) * (1.14 - 0.14 * gp)).toFixed(4)}) rotate(${(crot * 0.5).toFixed(3)}deg)`;
+
+      // Número monumental (se ativo)
+      const layerBigNumber = document.getElementById("layerBigNumber");
+      const np = easeOutExpo(t / 0.36);
+      layerBigNumber.style.opacity = cfg.bigNumber ? np.toFixed(3) : "0";
+      layerBigNumber.style.transform = `translate3d(${(cx * 0.6).toFixed(2)}px, ${(cy * 0.6).toFixed(2)}px, 0) scale(${(1.22 - 0.22 * np).toFixed(4)})`;
+
+      // Camada 2: sujeito colorido recortado (paralaxe 1.0)
+      if (subjectSlot) {
+        const sp = easeOutExpo(t / 0.42);
+        const yOff = cfg.subjectGrounded ? (1 - sp) * 28 * u : Math.sin(t * 1.5) * 10 * u;
+        subjectSlot.style.opacity = (0.25 + 0.75 * sp).toFixed(3);
+        subjectSlot.style.transform = `translate3d(${cx.toFixed(2)}px, ${(cy + yOff).toFixed(2)}px, 0) scale(${(cscale * (0.96 + 0.04 * sp)).toFixed(4)}) rotate(${(crot * 0.75).toFixed(3)}deg)`;
+      }
+
+      // Camada 3: objetos flutuantes (paralaxe forte)
+      propRefs.forEach((p, idx) => {
+        const ep = easeOutExpo((t - p.start) / 0.40);
+        const floatY = Math.sin(t * 1.8 + idx * 1.3) * 10 * u;
+        p.el.style.opacity = ep.toFixed(3);
+        p.el.style.transform = `translate3d(${(cx * p.depth).toFixed(2)}px, ${(cy * p.depth + floatY).toFixed(2)}px, 0) scale(${((0.78 + 0.22 * ep) * (1 + (cscale - 1) * 1.15)).toFixed(4)}) rotate(${(p.rot + Math.sin(t * 1.2 + idx) * 2.0).toFixed(2)}deg)`;
+      });
+
+      // Prova documental (mapa ou manchete)
+      if (proofEl) {
+        const pp = easeOutExpo((t - (Number(cfg.proofStart) || 0.45)) / 0.42);
+        const tilt = cfg.proof && cfg.proof.type === "headline" ? -2.2 : 1.0;
+        const centerPrefix = isVertical ? "translateX(50%) " : "";
+        const mapPrefix = isVertical && cfg.proof && cfg.proof.type === "map" ? "translateX(-50%) " : "";
+        const xPrefix = cfg.proof && cfg.proof.type === "map" ? mapPrefix : centerPrefix;
+        proofEl.style.opacity = pp.toFixed(3);
+        proofEl.style.transform = `${xPrefix}translate3d(${(cx * 1.22).toFixed(2)}px, ${(cy * 1.22 + (1 - pp) * 28 * u).toFixed(2)}px, 0) scale(${(0.90 + 0.10 * pp).toFixed(4)}) rotate(${(tilt + crot * 0.6).toFixed(2)}deg)`;
+
+        const pulse = document.getElementById("mapPulse");
+        if (pulse) {
+          const cycle = (t * 0.9) % 1;
+          pulse.setAttribute("r", (10 + cycle * 28).toFixed(1));
+          pulse.setAttribute("opacity", (1 - cycle).toFixed(2));
+        }
+      }
+
+      // Palavras brancas pequenas sincronizadas à fala
+      const spacing = wordSpans.length > 0 ? Math.min(0.18, Math.max(0.08, ((cfg.duration || 3.0) * 0.55) / wordSpans.length)) : 0;
+      wordSpans.forEach((span, idx) => {
+        const start = Array.isArray(cfg.wordTimes) && Number.isFinite(cfg.wordTimes[idx])
+          ? cfg.wordTimes[idx]
+          : 0.12 + idx * spacing;
+        const wp = easeOutExpo((t - start) / 0.22);
+        span.style.opacity = wp.toFixed(3);
+        span.style.transform = `translateY(${((1 - wp) * 10 * u).toFixed(2)}px)`;
+      });
+
+      // Caixa de prompt digitando deterministicamente
+      if (promptTextEl && cfg.promptBox && cfg.promptBox.text) {
+        const start = Number(cfg.promptBox.start) || 0.3;
+        const cps = Math.max(8, Number(cfg.promptBox.cps) || 38);
+        const full = String(cfg.promptBox.text);
+        const count = Math.max(0, Math.min(full.length, Math.floor((t - start) * cps)));
+        promptTextEl.textContent = full.slice(0, count);
+        if (promptCursorEl) {
+          promptCursorEl.style.opacity = Math.floor(t * 2.5) % 2 === 0 ? "1" : "0.15";
+        }
+      }
+    };
+
+    // Estado inicial válido em t = 0
+    window.quadro(0);
+  </script>
+</body>
+</html>
