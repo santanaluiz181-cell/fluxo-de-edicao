@@ -77,4 +77,6 @@ Para cenas editoriais prontas (*blur-in → foco*, *camera push*, micro-tremor d
 
 Para cenas explicativas no **estilo Vox ("nada de bancada")** (fundo preto dot-grid, recortes coloridos, palavra gigante laranja atrás do sujeito, *bounding box* de camada, mapa `#2A9D8F` + pino `#E63946`, manchete destacada, caixa de prompt e câmera 2.5D), copie e configure [`templates/vox-explainer.html`](templates/vox-explainer.html) (guia em [`vox-explainer-style.md`](../fluxo-de-edicao/references/vox-explainer-style.md)).
 
+Para cenas modulares com contratos isolados de 6 papéis (`01_asset.js`..`04_motion.js`, `05_beats.json` e QA `06_review/review.md`), use [`templates/modular-crew-scene.html`](templates/modular-crew-scene.html) (guia em [`modular-motion-crew.md`](../fluxo-de-edicao/references/modular-motion-crew.md)) e valide o vídeo gerado com `python scripts/frame_inspector.py "<video>" --out-dir "<review>" --frames 16 --strict`.
+
 O `.mov` gerado entra tanto em `montagem.json` (`camadas`) quanto na track `V3` do **FilmCraft**.

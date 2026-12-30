@@ -23,6 +23,10 @@ Arquitetura de produção audiovisual e motion graphics para coedição em 4 mã
 | **Estilo Vox Explainer ("Nada de Bancada")** | [`vox-explainer-style.md`](skills/fluxo-de-edicao/references/vox-explainer-style.md) + [`vox-explainer.html`](skills/editar-video/templates/vox-explainer.html) | Dot-grid preto, recorte colorido, palavra gigante laranja atrás, mapa/manchete e câmera 2.5D | Explicativos `9:16`/`16:9` via `animar.mjs` |
 | **Colagem Digital 2.5D (PSD → Código)** | [`collage-psd-25d.md`](skills/fluxo-de-edicao/references/collage-psd-25d.md) + [`scripts/psd_to_collage.py`](scripts/psd_to_collage.py) | Camadas PSD/PNG → paralaxe 2.5D, *speed ramps* e checagem de oclusão de rosto | `collage_manifest.json` + `collage_scene.html` |
 | **QA de Recortes (Alfa)** | [`scripts/cutout_qa.py`](scripts/cutout_qa.py) | Valida canal alfa, *grounding* inferior, halos claros e buracos internos | Relatório JSON (`ok`, `recommended_layout`) |
+| **Frame Inspector (`06. Inspector`)** | [`scripts/frame_inspector.py`](scripts/frame_inspector.py) | Contact-sheet pós-render (`empty`/`black`/`edge_clipping`/`flash_spike`/`frozen_run`) | `contact_sheet.png`, `inspection_report.json`, `review.md` |
+| **Crew Modular 6-Papéis** | [`modular-motion-crew.md`](skills/fluxo-de-edicao/references/modular-motion-crew.md) + [`modular-crew-scene.html`](skills/editar-video/templates/modular-crew-scene.html) | Contratos isolados (`01_asset.js`..`04_motion.js`, `05_beats.json`, `06_review`) | `scaffold_project.py --style crew` |
+| **Nakkash Rust JSON Motion** | [`nakkash-motion.md`](skills/fluxo-de-edicao/references/nakkash-motion.md) + [`scripts/nakkash_bridge.py`](scripts/nakkash_bridge.py) | Presets JSON declarativos (`title-card`, `lower-third`, `vertical-916`) sem browser | `.json` → `.mp4` / `.mov` alfa (`--via-png`) |
+| **Sync PC (1 Comando)** | [`scripts/sync_pc.py`](scripts/sync_pc.py) | Audita/espelha skills globais, `E:\fluxo-de-edicao`, MCPs e binários | JSON de auditoria (`--check` / `--apply`) |
 | **Áudio & QA Final** | `FFmpeg` + `earshot-audio` + Breakdown HTML | Sidechain ducking, tramos dramáticos, anti-repetição de SFX, `-14 LUFS` / `-1.5 dBTP` | Master Final `.mp4` + Sheet HTML |
 
 ## Pipeline em 6 Etapas
@@ -50,6 +54,11 @@ Arquitetura de produção audiovisual e motion graphics para coedição em 4 mã
 - [`skills/motionclone/`](skills/motionclone/SKILL.md): skill `/motionclone` em trilha dupla (`LPengYang/MotionClone` + `/reanimate` + `/huashu-motion`).
 - [`scripts/beat_sync_bridge.py`](scripts/beat_sync_bridge.py): relógio rítmico Huashu-Motion gerando `huashu_beat_map.json` e `markers.csv`.
 - [`scripts/cutout_qa.py`](scripts/cutout_qa.py): validador objetivo de recortes com alfa (ancoragem na base, halo claro e furos internos).
+- [`scripts/frame_inspector.py`](scripts/frame_inspector.py): Gate `06. Inspector` pós-render com contact-sheet visual, detecção de defeitos, ciclo `REDO → FIXED` e auditoria opcional EBU R128.
+- [`scripts/nakkash_bridge.py`](scripts/nakkash_bridge.py): bridge opcional para Nakkash (`v1.2.0` Rust JSON motion engine) com presets, validação estrutural e empacotamento PNG → FFmpeg AMF/alfa no Windows.
+- [`scripts/sync_pc.py`](scripts/sync_pc.py): auditoria e espelhamento em 1 comando das 5 skills, `E:\fluxo-de-edicao`, MCPs e binários locais.
+- [`skills/fluxo-de-edicao/references/modular-motion-crew.md`](skills/fluxo-de-edicao/references/modular-motion-crew.md) + [`skills/editar-video/templates/modular-crew-scene.html`](skills/editar-video/templates/modular-crew-scene.html): pipeline modular em 6 papéis (`--style crew`).
+- [`skills/fluxo-de-edicao/references/nakkash-motion.md`](skills/fluxo-de-edicao/references/nakkash-motion.md): playbook Nakkash.
 - [`scripts/psd_to_collage.py`](scripts/psd_to_collage.py): extrator de `.psd` (via `psd-tools`) ou pasta de PNGs RGBA para colagem 2.5D (`collage_manifest.json` + `collage_scene.html` com paralaxe, *speed ramps* e alerta de oclusão).
 - [`scripts/motionclone_runner.py`](scripts/motionclone_runner.py): preparador/validador de jobs `.jsonl` para `E:\ferramentas\MotionClone`.
 - [`scripts/setup_mcps.py`](scripts/setup_mcps.py): registra `filmcraft-bridge`, `filmcraft-headless`, `effectcraft-bridge`, `effectcraft-headless` e `blender` (`rust-blender-mcp`) no `mcp_config.json`.
@@ -80,7 +89,11 @@ python E:\fluxo-de-edicao\scripts\beat_sync_bridge.py --wav "07_audio_mix\trilha
 # 4B. Raio-X quantitativo de vídeo de referência (cortes, paleta hex, contact sheets e style-card)
 python E:\fluxo-de-edicao\scripts\style_xray.py "01_ingest_bruto\ref.mp4" --out-dir "00_estilo_e_rulebooks\xray" --with-beats --inject-spec "00_estilo_e_rulebooks\DESIGN_SPEC.md"
 
-# 5. Validar toda a suíte de testes
+# 5. Auditar vídeo final (06. Inspector) e manter skills/PC sincronizados
+python E:\fluxo-de-edicao\scripts\frame_inspector.py "08_master_final\master.mp4" --out-dir "08_master_final\review" --frames 16 --audio-check --strict
+python E:\fluxo-de-edicao\scripts\sync_pc.py --check
+
+# 6. Validar toda a suíte de testes
 python -m unittest discover -s E:\fluxo-de-edicao\tests -v
 ```
 

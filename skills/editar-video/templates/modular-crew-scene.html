@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Modular Crew Scene — 6-Agent Motion Pipeline</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: "Inter", "Segoe UI", Arial, sans-serif;
+    }
+    canvas#stage {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="stage" width="1920" height="1080"></canvas>
+
+  <!-- Contratos modulares opcionais: descomente ao rodar dentro de 03_motlab_sketches/crew/ -->
+  <!-- <script src="./01_asset.js"></script> -->
+  <!-- <script src="./02_scene.js"></script> -->
+  <!-- <script src="./03_camera.js"></script> -->
+  <!-- <script src="./04_motion.js"></script> -->
+
+  <script>
+    (function () {
+      "use strict";
+
+      var DEFAULT_ASSET = {
+        name: "Orbital Unit",
+        label: "CREW 01",
+        bodyColor: "#F2EFE9",
+        accentColor: "#F25C05",
+        visorColor: "#14161A",
+        glowColor: "#38BDF8",
+        width: 240,
+        height: 190,
+        radius: 30
+      };
+
+      var DEFAULT_SCENE = {
+        bgColor: "#0B0D12",
+        transparentBg: false,
+        gridColor: "rgba(255,255,255,0.06)",
+        gridStep: 64,
+        horizonY: 0.72,
+        keyLightColor: "rgba(242,92,5,0.18)",
+        rimLightColor: "rgba(56,189,248,0.16)",
+        showBadge: true,
+        badgeText: "01-06 MODULAR CREW"
+      };
+
+      var DEFAULT_CAMERA = {
+        duration: 4.0,
+        keyframes: [
+          { t: 0.0, x: 0, y: 18, zoom: 0.96, rot: -0.012 },
+          { t: 1.6, x: -24, y: -6, zoom: 1.04, rot: 0.008 },
+          { t: 3.2, x: 18, y: -10, zoom: 1.08, rot: -0.004 },
+          { t: 4.0, x: 0, y: 0, zoom: 1.0, rot: 0.0 }
+        ]
+      };
+
+      var DEFAULT_MOTION = {
+        bobAmp: 12,
+        bobFreq: 1.25,
+        tiltAmp: 0.045,
+        squashOnBeat: 0.14,
+        anticipationSec: 0.12,
+        followThroughLag: 0.09,
+        beatDecay: 7.5
+      };
+
+      var DEFAULT_BEATS = {
+        bpm: 120,
+        beats: [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5]
+      };
+
+      var state = {
+        asset: Object.assign({}, DEFAULT_ASSET, window.CREW_ASSET || {}),
+        scene: Object.assign({}, DEFAULT_SCENE, window.CREW_SCENE || {}),
+        camera: Object.assign({}, DEFAULT_CAMERA, window.CREW_CAMERA || {}),
+        motion: Object.assign({}, DEFAULT_MOTION, window.CREW_MOTION || {}),
+        beats: Object.assign({}, DEFAULT_BEATS, window.CREW_BEATS || {})
+      };
+
+      var canvas = document.getElementById("stage");
+      var ctx = canvas.getContext("2d");
+
+      function clamp(v, lo, hi) {
+        return Math.max(lo, Math.min(hi, v));
+      }
+
+      function easeInOutCubic(x) {
+        var u = clamp(x, 0, 1);
+        return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+      }
+
+      function sampleCamera(t) {
+        var kfs = (state.camera && Array.isArray(state.camera.keyframes) && state.camera.keyframes.length)
+          ? state.camera.keyframes
+          : DEFAULT_CAMERA.keyframes;
+        if (t <= kfs[0].t) return kfs[0];
+        var last = kfs[kfs.length - 1];
+        if (t >= last.t) return last;
+
+        for (var i = 0; i < kfs.length - 1; i++) {
+          var a = kfs[i];
+          var b = kfs[i + 1];
+          if (t >= a.t && t <= b.t) {
+            var span = Math.max(0.0001, b.t - a.t);
+            var e = easeInOutCubic((t - a.t) / span);
+            return {
+              x: a.x + (b.x - a.x) * e,
+              y: a.y + (b.y - a.y) * e,
+              zoom: a.zoom + (b.zoom - a.zoom) * e,
+              rot: a.rot + (b.rot - a.rot) * e
+            };
+          }
+        }
+        return last;
+      }
+
+      function computeBeatEnergy(t) {
+        var list = (state.beats && Array.isArray(state.beats.beats)) ? state.beats.beats : [];
+        var decay = state.motion.beatDecay || 7.5;
+        var energy = 0;
+        for (var i = 0; i < list.length; i++) {
+          var bt = typeof list[i] === "number" ? list[i] : Number(list[i].t || 0);
+          var dt = t - bt;
+          if (dt >= 0 && dt < 1.2) {
+            energy = Math.max(energy, Math.exp(-dt * decay));
+          }
+        }
+        return energy;
+      }
+
+      function roundedRectPath(c, x, y, w, h, r) {
+        var rr = Math.min(r, w * 0.5, h * 0.5);
+        c.beginPath();
+        c.moveTo(x + rr, y);
+        c.lineTo(x + w - rr, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + rr);
+        c.lineTo(x + w, y + h - rr);
+        c.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+        c.lineTo(x + rr, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - rr);
+        c.lineTo(x, y + rr);
+        c.quadraticCurveTo(x, y, x + rr, y);
+        c.closePath();
+      }
+
+      function drawBackdrop(w, h, u, cam, beatEnergy) {
+        if (!state.scene.transparentBg) {
+          ctx.fillStyle = state.scene.bgColor;
+          ctx.fillRect(0, 0, w, h);
+
+          var keyGrad = ctx.createRadialGradient(
+            w * 0.34 - cam.x * 0.3, h * 0.30 - cam.y * 0.3, 10 * u,
+            w * 0.34 - cam.x * 0.3, h * 0.30 - cam.y * 0.3, (560 + beatEnergy * 120) * u
+          );
+          keyGrad.addColorStop(0, state.scene.keyLightColor);
+          keyGrad.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = keyGrad;
+          ctx.fillRect(0, 0, w, h);
+
+          var rimGrad = ctx.createRadialGradient(
+            w * 0.72 - cam.x * 0.25, h * 0.42 - cam.y * 0.25, 10 * u,
+            w * 0.72 - cam.x * 0.25, h * 0.42 - cam.y * 0.25, 520 * u
+          );
+          rimGrad.addColorStop(0, state.scene.rimLightColor);
+          rimGrad.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = rimGrad;
+          ctx.fillRect(0, 0, w, h);
+        }
+
+        // Dot/line perspective grid deterministic
+        var step = Math.max(24, (state.scene.gridStep || 64) * u);
+        var ox = ((-cam.x * 0.45) % step + step) % step;
+        var oy = ((-cam.y * 0.45) % step + step) % step;
+        ctx.strokeStyle = state.scene.gridColor;
+        ctx.lineWidth = Math.max(1, u);
+        ctx.beginPath();
+        for (var gx = ox; gx < w; gx += step) {
+          ctx.moveTo(gx, 0);
+          ctx.lineTo(gx, h);
+        }
+        for (var gy = oy; gy < h; gy += step) {
+          ctx.moveTo(0, gy);
+          ctx.lineTo(w, gy);
+        }
+        ctx.stroke();
+
+        // Ground line
+        var hy = h * (state.scene.horizonY || 0.72) + cam.y * 0.12;
+        ctx.strokeStyle = "rgba(255,255,255,0.16)";
+        ctx.lineWidth = 2 * u;
+        ctx.beginPath();
+        ctx.moveTo(w * 0.08, hy);
+        ctx.lineTo(w * 0.92, hy);
+        ctx.stroke();
+      }
+
+      function drawAsset(t, w, h, u, beatEnergy) {
+        var a = state.asset;
+        var m = state.motion;
+        var lagT = Math.max(0, t - (m.followThroughLag || 0.09));
+
+        var bob = Math.sin(t * Math.PI * 2 * (m.bobFreq || 1.25)) * (m.bobAmp || 12) * u;
+        var lagBob = Math.sin(lagT * Math.PI * 2 * (m.bobFreq || 1.25)) * (m.bobAmp || 12) * u;
+        var tilt = Math.sin(t * Math.PI * 2 * 0.65) * (m.tiltAmp || 0.045);
+
+        var scaleX = 1 + beatEnergy * (m.squashOnBeat || 0.14) * 0.55;
+        var scaleY = 1 - beatEnergy * (m.squashOnBeat || 0.14) * 0.35;
+
+        var cx = w * 0.5;
+        var hy = h * (state.scene.horizonY || 0.72);
+        var cy = hy - (a.height * 0.78) * u + bob;
+
+        // Ground shadow reage na altura do salto
+        var shadowScale = clamp(1 - (bob / (80 * u)), 0.75, 1.15);
+        ctx.save();
+        ctx.fillStyle = "rgba(0,0,0,0.42)";
+        ctx.beginPath();
+        ctx.ellipse(cx, hy + 8 * u, (a.width * 0.48 * shadowScale) * u, 16 * u, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Lead/follow legs (offset por followThroughLag)
+        ctx.save();
+        ctx.strokeStyle = a.accentColor;
+        ctx.lineWidth = 10 * u;
+        ctx.lineCap = "round";
+        var legSwing = Math.sin(t * Math.PI * 2 * 2.0) * 18 * u;
+        ctx.beginPath();
+        ctx.moveTo(cx - 42 * u, cy + (a.height * 0.35) * u);
+        ctx.lineTo(cx - 42 * u - legSwing, hy);
+        ctx.moveTo(cx + 42 * u, cy + (a.height * 0.35) * u);
+        ctx.lineTo(cx + 42 * u + legSwing, hy);
+        ctx.stroke();
+        ctx.restore();
+
+        // Hero head/body module
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(tilt);
+        ctx.scale(scaleX, scaleY);
+
+        var bw = a.width * u;
+        var bh = a.height * u;
+        var br = a.radius * u;
+
+        roundedRectPath(ctx, -bw / 2, -bh / 2, bw, bh, br);
+        ctx.fillStyle = a.bodyColor;
+        ctx.fill();
+
+        // Accent bar
+        roundedRectPath(ctx, -bw / 2 + 16 * u, -bh / 2 + 16 * u, bw - 32 * u, bh - 52 * u, br * 0.6);
+        ctx.fillStyle = a.visorColor;
+        ctx.fill();
+
+        // Eyes pulse on beat
+        var eyeR = (13 + beatEnergy * 4) * u;
+        ctx.fillStyle = a.glowColor;
+        ctx.beginPath();
+        ctx.arc(-42 * u, -14 * u, eyeR, 0, Math.PI * 2);
+        ctx.arc(42 * u, -14 * u, eyeR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Secondary antenna with lag
+        var antShift = (lagBob - bob) * 0.5;
+        ctx.strokeStyle = a.accentColor;
+        ctx.lineWidth = 6 * u;
+        ctx.beginPath();
+        ctx.moveTo(0, -bh / 2);
+        ctx.lineTo(antShift * 0.8, -bh / 2 - 42 * u);
+        ctx.stroke();
+        ctx.fillStyle = a.accentColor;
+        ctx.beginPath();
+        ctx.arc(antShift * 0.8, -bh / 2 - 46 * u, (10 + beatEnergy * 4) * u, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Label plate
+        ctx.fillStyle = "#14161A";
+        ctx.font = "700 " + Math.round(18 * u) + "px Inter, Arial, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(a.label || a.name || "UNIT"), 0, bh / 2 - 20 * u);
+
+        ctx.restore();
+      }
+
+      function drawHud(w, h, u, t, beatEnergy) {
+        if (!state.scene.showBadge) return;
+        var pad = 42 * u;
+        ctx.save();
+        ctx.fillStyle = "rgba(18, 21, 28, 0.78)";
+        roundedRectPath(ctx, pad, pad, 310 * u, 46 * u, 12 * u);
+        ctx.fill();
+        ctx.strokeStyle = beatEnergy > 0.35 ? state.asset.accentColor : "rgba(255,255,255,0.16)";
+        ctx.lineWidth = 2 * u;
+        ctx.stroke();
+
+        ctx.fillStyle = state.asset.accentColor;
+        ctx.beginPath();
+        ctx.arc(pad + 22 * u, pad + 23 * u, (6 + beatEnergy * 2.5) * u, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#F2EFE9";
+        ctx.font = "700 " + Math.round(18 * u) + "px Inter, Arial, sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(state.scene.badgeText || "MODULAR CREW"), pad + 40 * u, pad + 24 * u);
+
+        ctx.fillStyle = "rgba(242,239,233,0.7)";
+        ctx.font = "600 " + Math.round(16 * u) + "px Consolas, monospace";
+        ctx.textAlign = "right";
+        ctx.fillText("t=" + t.toFixed(2) + "s", w - pad, pad + 24 * u);
+        ctx.restore();
+      }
+
+      window.setCrewConfig = function (cfg) {
+        if (!cfg || typeof cfg !== "object") return;
+        if (cfg.asset) state.asset = Object.assign({}, state.asset, cfg.asset);
+        if (cfg.scene) state.scene = Object.assign({}, state.scene, cfg.scene);
+        if (cfg.camera) state.camera = Object.assign({}, state.camera, cfg.camera);
+        if (cfg.motion) state.motion = Object.assign({}, state.motion, cfg.motion);
+        if (cfg.beats) state.beats = Object.assign({}, state.beats, cfg.beats);
+      };
+
+      window.quadro = function (tRaw) {
+        var t = Math.max(0, Number(tRaw) || 0);
+        var w = window.innerWidth || 1920;
+        var h = window.innerHeight || 1080;
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        var u = Math.min(w, h) / 1080;
+        ctx.clearRect(0, 0, w, h);
+
+        var cam = sampleCamera(t);
+        var beatEnergy = computeBeatEnergy(t);
+
+        drawBackdrop(w, h, u, cam, beatEnergy);
+
+        ctx.save();
+        ctx.translate(w * 0.5 + cam.x * u, h * 0.5 + cam.y * u);
+        ctx.rotate(cam.rot);
+        ctx.scale(cam.zoom, cam.zoom);
+        ctx.translate(-w * 0.5, -h * 0.5);
+        drawAsset(t, w, h, u, beatEnergy);
+        ctx.restore();
+
+        drawHud(w, h, u, t, beatEnergy);
+      };
+
+      window.quadro(0);
+    })();
+  </script>
+</body>
+</html>

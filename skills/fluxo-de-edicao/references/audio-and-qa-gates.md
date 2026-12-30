@@ -43,3 +43,4 @@ ffmpeg -i "08_master_final/master.mp4" -af "loudnorm=I=-14:TP=-1.5:LRA=7:print_f
 6. **Ordem de camadas:** `V3` (Alfa) > `V2` (B-roll/fotos) > `V1` (A-roll).
 7. **Higiene de GPU e Cache:** ASR, OCR e decode rodados em GPU (`Vulkan`/`d3d11va`/`DirectML`) com temporários em `E:\ferramentas\.cache_env\`.
 8. **Testes & Verificação:** validar arquivos gerados com `ffprobe` (duração, áudio `48000 Hz`, pixel format `yuv420p` no master final de entrega).
+9. **Gate `06. Inspector` pós-render (contact-sheet):** rodar `python scripts/frame_inspector.py "<arquivo>" --out-dir "<pasta_review>" --frames 16 --audio-check --strict` para gerar `contact_sheet.png`, `inspection_report.json` e `review.md`. Nenhum frame `REDO` pode ir ao master/cliente; após corrigir, re-executar com `--previous-report` para registrar `REDO → FIXED`.

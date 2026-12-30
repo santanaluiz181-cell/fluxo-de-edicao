@@ -71,7 +71,81 @@ DESIGN_SPEC_TEMPLATE = """# DESIGN_SPEC — {project_name}
 - **Curva Sonora (tramos):** Problema (`pulso`) -> Segredo (queda grave) -> Pergunta (`silencio`) -> Revelação (`tema` + *riser*) -> Nome-chave (1 impacto único) -> Pedido (retorno)
 """
 
-VALID_STYLES = ("editorial", "vox")
+VALID_STYLES = ("editorial", "vox", "crew")
+
+CREW_DESIGN_SPEC_TEMPLATE = """# DESIGN_SPEC — {project_name} (Crew Modular 6-Papéis)
+
+> Base: [`skills/fluxo-de-edicao/references/modular-motion-crew.md`](references/modular-motion-crew.md) + `skills/editar-video/templates/modular-crew-scene.html`.
+> Regra-mãe: um papel = um arquivo de contrato isolado + QA pós-render (`frame_inspector.py`).
+
+## Os 6 Papéis & Contratos
+1. **01. Designer** → `03_motlab_sketches/crew/01_asset.js` (`window.CREW_ASSET`)
+2. **02. Builder** → `03_motlab_sketches/crew/02_scene.js` (`window.CREW_SCENE`)
+3. **03. Camera Operator** → `03_motlab_sketches/crew/03_camera.js` (`window.CREW_CAMERA`)
+4. **04. Animator** → `03_motlab_sketches/crew/04_motion.js` (`window.CREW_MOTION`)
+5. **05. Sound Designer** → `03_motlab_sketches/crew/05_beats.json` (`beat_sync_bridge.py`)
+6. **06. Inspector** → `03_motlab_sketches/crew/06_review/review.md` (`frame_inspector.py --strict`)
+
+## Gate de Entrega
+- `contact_sheet.png` gerado sem frames `REDO`.
+- Iterações de correção rodadas com `--previous-report` para confirmar transição `REDO -> FIXED`.
+- Áudio masterizado em `-14 LUFS`, `-1.5 dBTP`, `48 kHz`.
+"""
+
+CREW_CONTRACT_TEMPLATES = {
+    "01_asset.js": """window.CREW_ASSET = {
+  name: "Orbital Unit",
+  label: "CREW 01",
+  bodyColor: "#F2EFE9",
+  accentColor: "#F25C05",
+  visorColor: "#14161A",
+  glowColor: "#38BDF8",
+  width: 240,
+  height: 190,
+  radius: 30
+};
+""",
+    "02_scene.js": """window.CREW_SCENE = {
+  bgColor: "#0B0D12",
+  transparentBg: false,
+  gridColor: "rgba(255,255,255,0.06)",
+  gridStep: 64,
+  horizonY: 0.72,
+  keyLightColor: "rgba(242,92,5,0.18)",
+  rimLightColor: "rgba(56,189,248,0.16)",
+  showBadge: true,
+  badgeText: "01-06 MODULAR CREW"
+};
+""",
+    "03_camera.js": """window.CREW_CAMERA = {
+  duration: 4.0,
+  keyframes: [
+    { t: 0.0, x: 0, y: 18, zoom: 0.96, rot: -0.012 },
+    { t: 1.6, x: -24, y: -6, zoom: 1.04, rot: 0.008 },
+    { t: 3.2, x: 18, y: -10, zoom: 1.08, rot: -0.004 },
+    { t: 4.0, x: 0, y: 0, zoom: 1.0, rot: 0.0 }
+  ]
+};
+""",
+    "04_motion.js": """window.CREW_MOTION = {
+  bobAmp: 12,
+  bobFreq: 1.25,
+  tiltAmp: 0.045,
+  squashOnBeat: 0.14,
+  anticipationSec: 0.12,
+  followThroughLag: 0.09,
+  beatDecay: 7.5
+};
+""",
+    "05_beats.json": json.dumps(
+        {
+            "bpm": 120,
+            "beats": [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5],
+        },
+        indent=2,
+    )
+    + "\n",
+}
 
 VOX_DESIGN_SPEC_TEMPLATE = """# DESIGN_SPEC — {project_name} (Estilo Vox — "Nada de Bancada")
 
@@ -206,7 +280,12 @@ def scaffold_project(
             created_dirs.append(rel)
         sub.mkdir(parents=True, exist_ok=True)
 
-    spec_template = VOX_DESIGN_SPEC_TEMPLATE if chosen_style == "vox" else DESIGN_SPEC_TEMPLATE
+    if chosen_style == "vox":
+        spec_template = VOX_DESIGN_SPEC_TEMPLATE
+    elif chosen_style == "crew":
+        spec_template = CREW_DESIGN_SPEC_TEMPLATE
+    else:
+        spec_template = DESIGN_SPEC_TEMPLATE
     spec_path = target / "00_estilo_e_rulebooks" / "DESIGN_SPEC.md"
     if force or not spec_path.exists():
         spec_path.write_text(spec_template.format(project_name=name), encoding="utf-8")
@@ -216,13 +295,25 @@ def scaffold_project(
     if force or not manifest_path.exists():
         manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    return {
+    result: dict[str, Any] = {
         "project_dir": str(target),
         "style": chosen_style,
         "created_dirs": created_dirs,
         "design_spec": str(spec_path),
         "manifest": str(manifest_path),
     }
+
+    if chosen_style == "crew":
+        crew_dir = target / "03_motlab_sketches" / "crew"
+        crew_dir.mkdir(parents=True, exist_ok=True)
+        (crew_dir / "06_review").mkdir(parents=True, exist_ok=True)
+        for filename, content in CREW_CONTRACT_TEMPLATES.items():
+            fpath = crew_dir / filename
+            if force or not fpath.exists():
+                fpath.write_text(content, encoding="utf-8")
+        result["crew_dir"] = str(crew_dir)
+
+    return result
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -232,7 +323,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--fps", type=int, default=30, help="Taxa de quadros alvo (padrão: 30).")
     parser.add_argument("--width", type=int, default=1920, help="Largura do frame (padrão: 1920).")
     parser.add_argument("--height", type=int, default=1080, help="Altura do frame (padrão: 1080).")
-    parser.add_argument("--style", choices=VALID_STYLES, default="editorial", help="Preset de direção visual (editorial ou vox).")
+    parser.add_argument("--style", choices=VALID_STYLES, default="editorial", help="Preset de direção visual (editorial, vox ou crew).")
     parser.add_argument("--force", action="store_true", help="Sobrescreve DESIGN_SPEC.md e project_manifest.json.")
     return parser.parse_args(argv)
 
